@@ -222,7 +222,7 @@ test('spaces, empty lines and invisible characters count as empty', async () => 
   await page.keyboard.press('Enter');
   await page.keyboard.type('  ');
   const r = await page.evaluate(() => ({ empty: ed.isEmpty(), html: ed.getHTML(), count: ed.count(), text: ed.getText() }));
-  assert.deepEqual(r, { empty: true, html: '', count: { words: 0, characters: 0 }, text: '' });
+  assert.deepEqual(r, { empty: true, html: '', count: { words: 0, characters: 0, html: 0 }, text: '' });
   await page.evaluate(() => ed.setHTML('<p>&nbsp;</p><p>\u200B</p><p><br></p>'));
   assert.equal(await page.evaluate(() => ed.isEmpty()), true);
   await page.waitForTimeout(250);
@@ -262,18 +262,29 @@ test('required textarea: blocks submit while empty, shows the message, allows it
   await p.close();
 });
 
-test('length and word rules, counter in the corner', async () => {
+test('counter shows characters and the saved HTML size', async () => {
+  const r = await page.evaluate(() => { ed.setHTML('<p>Hello <strong>world</strong></p>'); return { count: ed.countEl.textContent, html: ed.getHTML(), c: ed.count() }; });
+  assert.equal(r.c.characters, 11);
+  assert.equal(r.c.html, r.html.length);
+  assert.equal(r.count, `11 characters · HTML ${r.html.length}`);
+  await empty();
+  assert.equal(await page.evaluate(() => ed.countEl.textContent), '0 characters · HTML 0');
+});
+
+test('length, HTML size and word rules', async () => {
+  // a textarea's maxlength limits the HTML it submits (the database column)
   const p = await validationPage('<form id="vf"><textarea id="vt" minlength="10" maxlength="20"></textarea></form>', { maxWords: 3, validateOn: 'input' });
+  assert.equal(await p.evaluate(() => v.options.maxHtmlLength), 20);
   await p.evaluate(() => v.focus());
   await p.keyboard.type('Hi');
   let r = await p.evaluate(() => ({ msg: v.message.textContent, count: v.countEl.textContent }));
   assert.equal(r.msg, 'Enter at least 10 characters (2 so far).');
-  assert.equal(r.count, '1 / 3 words · 2 / 20 · min 10');
+  assert.equal(r.count, '1 / 3 words · 2 characters (min 10) · HTML 9 / 20');
   await p.keyboard.type(' there friend and');
-  r = await p.evaluate(() => ({ msg: v.message.textContent, valid: v.isValid(), errors: v.validate({ show: false }).errors.map(e => e.rule) }));
-  assert.equal(r.valid, false);
-  assert.deepEqual(r.errors, ['maxWords']);
-  assert.equal(r.msg, 'Use 3 words or fewer (4 now).');
+  r = await p.evaluate(() => ({ msg: v.message.textContent, errors: v.validate({ show: false }).errors.map(e => e.rule), over: [...v.countEl.querySelectorAll('.ge-over')].map(s => s.textContent) }));
+  assert.deepEqual(r.errors, ['maxHtmlLength', 'maxWords']);
+  assert.equal(r.msg, 'The content is too long to save: 26 of 20 characters of HTML. Shorten it or remove some formatting.');
+  assert.deepEqual(r.over, ['4 / 3 words', 'HTML 26 / 20']);
   await p.close();
 });
 

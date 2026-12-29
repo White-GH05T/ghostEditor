@@ -82,7 +82,7 @@ export interface ImageOptions {
 export interface Labels { [key: string]: string | ((...args: any[]) => string) }
 
 export interface ValidationError {
-  rule: 'required' | 'minLength' | 'maxLength' | 'minWords' | 'maxWords' | 'custom' | 'server';
+  rule: 'required' | 'minLength' | 'maxLength' | 'maxHtmlLength' | 'minWords' | 'maxWords' | 'custom' | 'server';
   message: string;
 }
 
@@ -93,6 +93,8 @@ export interface ValidationResult {
   message: string;
   words: number;
   characters: number;
+  /** Length of the HTML that getHTML() returns. */
+  html: number;
   empty: boolean;
 }
 
@@ -136,8 +138,10 @@ export interface GhostEditorOptions {
   readOnly?: boolean;
   spellcheck?: boolean;
   autofocus?: boolean;
-  /** Maximum number of characters (typing stops at the limit). Read from a textarea's maxlength too. */
+  /** Maximum number of characters of text (typing stops at the limit). */
   maxLength?: number | null;
+  /** Maximum length of the saved HTML, e.g. your database column size. A textarea's maxlength sets this. */
+  maxHtmlLength?: number | null;
   /** Minimum number of characters, once something is entered. Read from a textarea's minlength too. */
   minLength?: number | null;
   minWords?: number | null;
@@ -145,11 +149,11 @@ export interface GhostEditorOptions {
   /** Content must not be empty (spaces and empty lines count as empty). Read from a textarea's required too. */
   required?: boolean;
   /** Your own rule: return true, false, or an error message. */
-  validate?: ((editor: GhostEditor, info: { words: number; characters: number; empty: boolean }) => boolean | string) | null;
+  validate?: ((editor: GhostEditor, info: { words: number; characters: number; html: number; empty: boolean }) => boolean | string) | null;
   /** When errors appear: after leaving the editor ('blur', then live), while typing ('input') or on submit only. */
   validateOn?: 'blur' | 'input' | 'submit';
-  /** Status bar: true for words and characters, or just one, or false to hide it. */
-  counter?: boolean | 'words' | 'characters';
+  /** Corner counter: true shows characters and HTML size; or pick from 'characters', 'html', 'words'; false hides it. */
+  counter?: boolean | 'characters' | 'html' | 'words' | Array<'characters' | 'html' | 'words'>;
   /** Typing # , - , 1. , > , ``` and --- at the start of a line formats it; **bold**, _italic_ and `code` work inline. */
   markdownShortcuts?: boolean;
   /** Milliseconds to wait before firing 'change'. */
@@ -208,7 +212,8 @@ export declare class GhostEditor {
   /** Shows an error from your server, such as a Laravel validation message. It clears when the user edits. */
   setError(message: string | null): this;
   clearError(): this;
-  count(): { words: number; characters: number };
+  /** Characters and words of the text, and the length of the HTML that will be saved. */
+  count(): { words: number; characters: number; html: number };
   clear(): this;
   insertHTML(html: string): this;
   insertText(text: string): this;

@@ -51,6 +51,7 @@ function create() {
     required: form.elements.required.checked,
     minLength: form.elements.limit.checked ? 20 : null,
     maxLength: form.elements.limit.checked ? 300 : null,
+    maxHtmlLength: form.elements.limit.checked ? 2000 : null,
     minHeight: 320,
     maxHeight: 560,
     stickyOffset: 0,

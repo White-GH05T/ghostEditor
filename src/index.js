@@ -17,7 +17,7 @@ const parseAttr = v => { if (!v) return {}; try { return JSON.parse(v); } catch 
  * Turns every element with data-ghost-editor into an editor. Options come from the attribute's JSON value
  * and from data-* attributes: data-toolbar, data-theme, data-placeholder, data-lang, data-dir,
  * data-paste, data-images="false", data-min-height, data-format, and validation: data-required,
- * data-min-length, data-max-length, data-min-words, data-max-words, data-validate-on, data-error.
+ * data-min-length, data-max-length, data-max-html-length, data-counter, data-min-words, data-max-words, data-validate-on, data-error.
  */
 export function autoInit(selector = '[data-ghost-editor]', base = {}) {
   return [...document.querySelectorAll(selector)].filter(el => !el.ghostEditor).map(el => {
@@ -35,6 +35,8 @@ export function autoInit(selector = '[data-ghost-editor]', base = {}) {
     if (d.format) o.textareaFormat = d.format;
     if (d.required != null && d.required !== 'false') o.required = true;
     if (d.minLength) o.minLength = +d.minLength;
+    if (d.maxHtmlLength) o.maxHtmlLength = +d.maxHtmlLength;
+    if (d.counter) o.counter = d.counter === 'false' ? false : d.counter.includes(',') ? d.counter.split(',').map(x => x.trim()) : d.counter;
     if (d.minWords) o.minWords = +d.minWords;
     if (d.maxWords) o.maxWords = +d.maxWords;
     if (d.validateOn) o.validateOn = d.validateOn;

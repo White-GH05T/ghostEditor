@@ -32,6 +32,8 @@ export const DEFAULTS = {
   spellcheck: true,
   autofocus: false,
   maxLength: null,
+  /** Maximum length of the saved HTML, e.g. your database column size. A textarea's maxlength sets this. */
+  maxHtmlLength: null,
   minLength: null,
   minWords: null,
   maxWords: null,
@@ -40,6 +42,7 @@ export const DEFAULTS = {
   validate: null,
   /** When to show errors: 'blur' (after leaving the editor, then live), 'input' (live) or 'submit'. */
   validateOn: 'blur',
+  /** Corner counter: true (characters and HTML size), or a list of 'characters', 'html', 'words', or false. */
   counter: true,
   markdownShortcuts: true,
   changeDelay: 150,
@@ -96,7 +99,8 @@ export class GhostEditor {
       // a hidden required textarea would silently block the form, so the editor takes over these rules
       if (el.hasAttribute('required')) { if (options.required == null) o.required = true; el.removeAttribute('required'); this._hadRequired = true; }
       if (o.minLength == null && el.minLength > 0) o.minLength = el.minLength;
-      if (o.maxLength == null && el.maxLength > 0) o.maxLength = el.maxLength;
+      // the textarea submits HTML, so its maxlength limits the HTML size (the database column), not the text
+      if (o.maxHtmlLength == null && el.maxLength > 0) o.maxHtmlLength = el.maxLength;
     }
     this.validation = { touched: false, shown: false, serverError: null, result: null };
     const initial = o.value ?? (this.isTextarea ? el.value : el.innerHTML);   // read before the editor is mounted
@@ -472,17 +476,18 @@ export class GhostEditor {
     return !c.textContent.replace(INVISIBLE, '') && !c.querySelector('img');
   }
 
+  /** { characters, words, html }: html is the length of the HTML that getHTML() saves. */
   count() {
-    if (this.isEmpty()) return { words: 0, characters: 0 };
+    if (this.isEmpty()) return { words: 0, characters: 0, html: 0 };
     const text = this.getText();
-    return { words: countWords(text), characters: text.length };
+    return { words: countWords(text), characters: text.length, html: this.getHTML().length };
   }
 
   /* ================= validation ================= */
 
   hasRules() {
     const o = this.options;
-    return !!(o.required || o.minLength || o.maxLength || o.minWords || o.maxWords || typeof o.validate === 'function' || this.validation?.serverError);
+    return !!(o.required || o.minLength || o.maxLength || o.maxHtmlLength || o.minWords || o.maxWords || typeof o.validate === 'function' || this.validation?.serverError);
   }
 
   /** A label that may be a function or a string with {n}, {min}, {max} placeholders. */
@@ -498,7 +503,7 @@ export class GhostEditor {
    */
   validate({ show = true } = {}) {
     const o = this.options;
-    const { words, characters } = this.count();
+    const { words, characters, html } = this.count();
     const empty = this.isEmpty();
     const errors = [];
     const add = (rule, message) => errors.push({ rule, message });
@@ -507,16 +512,17 @@ export class GhostEditor {
     if (!empty) {   // like HTML forms, length rules only apply once something is entered
       if (o.minLength && characters < o.minLength) add('minLength', this.t('minLength', o.minLength, characters));
       if (o.maxLength && characters > o.maxLength) add('maxLength', this.t('maxLength', o.maxLength, characters));
+      if (o.maxHtmlLength && html > o.maxHtmlLength) add('maxHtmlLength', this.t('maxHtmlLength', o.maxHtmlLength, html));
       if (o.minWords && words < o.minWords) add('minWords', this.t('minWords', o.minWords, words));
       if (o.maxWords && words > o.maxWords) add('maxWords', this.t('maxWords', o.maxWords, words));
     }
     if (typeof o.validate === 'function') {
       let r;
-      try { r = o.validate(this, { words, characters, empty }); } catch (e) { r = e.message || false; }
+      try { r = o.validate(this, { words, characters, html, empty }); } catch (e) { r = e.message || false; }
       if (r === false) add('custom', this.t('invalid'));
       else if (typeof r === 'string' && r) add('custom', r);
     }
-    const result = { valid: !errors.length, errors, message: errors[0]?.message || '', words, characters, empty };
+    const result = { valid: !errors.length, errors, message: errors[0]?.message || '', words, characters, html, empty };
     this.validation.result = result;
     if (show) {
       this.validation.shown = !result.valid;
@@ -1274,20 +1280,32 @@ export class GhostEditor {
   updateStatus() {
     const o = this.options;
     if (!o.counter) { this.countEl.textContent = ''; return; }
-    const { words, characters } = this.count();
+    const show = o.counter === true ? ['characters', 'html'] : Array.isArray(o.counter) ? o.counter : [o.counter];
+    const { words, characters, html } = this.count();
     const parts = [];
-    const showWords = o.counter === true || o.counter === 'words';
-    const showChars = o.counter === true || o.counter === 'characters';
-    if (showWords || o.maxWords) parts.push(o.maxWords ? this.t('wordLimit', words, o.maxWords) : this.t('words', words));
-    if (o.maxLength) parts.push(this.t('limit', characters, o.maxLength));
-    else if (showChars || o.minLength) parts.push(this.t('chars', characters));
-    if (o.minLength && characters < o.minLength) parts.push(this.t('minHint', o.minLength));
-    this.countEl.textContent = parts.join(' · ');
-    this.countEl.classList.toggle('ge-over', !!((o.maxLength && characters > o.maxLength) || (o.maxWords && words > o.maxWords)));
+    const part = (text, over, title) => {
+      const span = document.createElement('span');
+      span.textContent = text;
+      if (over) span.className = 'ge-over';
+      if (title) span.title = title;
+      parts.push(span);
+    };
+    if (show.includes('words') || o.minWords || o.maxWords) part(o.maxWords ? this.t('wordLimit', words, o.maxWords) : this.t('words', words), o.maxWords && words > o.maxWords);
+    if (show.includes('characters') || o.maxLength || o.minLength) {
+      let text = o.maxLength ? this.t('limit', characters, o.maxLength) : this.t('chars', characters);
+      if (o.minLength && characters < o.minLength) text += ` (${this.t('minHint', o.minLength)})`;
+      part(text, o.maxLength && characters > o.maxLength);
+    }
+    if (show.includes('html') || o.maxHtmlLength) {
+      part(o.maxHtmlLength ? this.t('htmlLimit', html, o.maxHtmlLength) : this.t('html', html), o.maxHtmlLength && html > o.maxHtmlLength, this.t('htmlHint'));
+    }
+    this.countEl.replaceChildren(...parts.flatMap((p, i) => (i ? [document.createTextNode(' · '), p] : [p])));
+    this.countEl.classList.toggle('ge-over', parts.some(p => p.className === 'ge-over'));
+    this.countEl.classList.remove('ge-flash');
   }
 
   flashLimit() {
-    this.countEl.classList.add('ge-over');
+    this.countEl.classList.add('ge-over', 'ge-flash');
     clearTimeout(this._flash);
     this._flash = setTimeout(() => this.updateStatus(), 900);
   }

@@ -190,7 +190,8 @@
 .ge-message { color: var(--ge-danger); font-weight: 500; text-align: start; }
 .ge-message:empty { display: none; }
 .ge-count { margin-inline-start: auto; text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.ge-count.ge-over { color: var(--ge-danger); font-weight: 600; }
+.ge-count .ge-over, .ge-count.ge-flash { color: var(--ge-danger); font-weight: 600; }
+.ge-count span[title] { cursor: help; }
 .ge.ge-invalid { border-color: var(--ge-danger); }
 .ge.ge-invalid.ge-focused { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ge-danger) 20%, transparent); }
 
