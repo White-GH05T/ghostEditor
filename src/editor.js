@@ -8,6 +8,7 @@ import { History } from './history.js';
 import { tableHtml, addRow, addColumn, deleteRow, deleteColumn, toggleHeader, siblingCell } from './table.js';
 import { PRESETS, buildItems } from './toolbar.js';
 
+const INVISIBLE = /[\s\u200B\u200C\u200D\uFEFF]/g;   // spaces, line breaks, non-breaking and zero-width spaces
 const BLOCK_SEL = 'p,h1,h2,h3,h4,h5,h6,pre,blockquote,li,td,th';
 const BLOCK_RE = /^(P|H[1-6]|PRE|BLOCKQUOTE|UL|OL|TABLE|HR|LI)$/;
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -31,6 +32,14 @@ export const DEFAULTS = {
   spellcheck: true,
   autofocus: false,
   maxLength: null,
+  minLength: null,
+  minWords: null,
+  maxWords: null,
+  required: false,
+  /** Your own rule: (editor, { words, characters, empty }) => true | false | 'error message' */
+  validate: null,
+  /** When to show errors: 'blur' (after leaving the editor, then live), 'input' (live) or 'submit'. */
+  validateOn: 'blur',
   counter: true,
   markdownShortcuts: true,
   changeDelay: 150,
@@ -45,6 +54,7 @@ export const DEFAULTS = {
   on: {},
 };
 
+let uid = 0;
 const formatBytes = n => (n >= 1048576 ? `${(n / 1048576).toFixed(n % 1048576 ? 1 : 0)} MB` : `${Math.round(n / 1024)} KB`);
 
 export class GhostEditor {
@@ -82,6 +92,13 @@ export class GhostEditor {
     this.source = el;
     this._booting = true;   // no events until the constructor is done
     this.isTextarea = el.tagName === 'TEXTAREA';
+    if (this.isTextarea) {
+      // a hidden required textarea would silently block the form, so the editor takes over these rules
+      if (el.hasAttribute('required')) { if (options.required == null) o.required = true; el.removeAttribute('required'); this._hadRequired = true; }
+      if (o.minLength == null && el.minLength > 0) o.minLength = el.minLength;
+      if (o.maxLength == null && el.maxLength > 0) o.maxLength = el.maxLength;
+    }
+    this.validation = { touched: false, shown: false, serverError: null, result: null };
     const initial = o.value ?? (this.isTextarea ? el.value : el.innerHTML);   // read before the editor is mounted
     this.state = { source: false, fullscreen: false, readOnly: !!o.readOnly };
     this.build();
@@ -136,8 +153,16 @@ export class GhostEditor {
 
     const status = d.createElement('div');
     status.className = 'ge-status';
-    status.setAttribute('aria-live', 'polite');
-    if (!o.counter) status.hidden = true;
+    const message = d.createElement('div');
+    message.className = 'ge-message';
+    message.id = `ge-msg-${++uid}`;
+    message.setAttribute('aria-live', 'polite');
+    const countEl = d.createElement('div');
+    countEl.className = 'ge-count';
+    status.append(message, countEl);
+    if (!o.counter && !this.hasRules()) status.hidden = true;
+    content.setAttribute('aria-describedby', message.id);
+    if (o.required) content.setAttribute('aria-required', 'true');
 
     const popover = d.createElement('div');
     popover.className = 'ge-popover';
@@ -153,7 +178,7 @@ export class GhostEditor {
     if (this.isTextarea) { this.source.after(wrap); this.source.hidden = true; }
     else { this.source.innerHTML = ''; this.source.appendChild(wrap); }
 
-    Object.assign(this, { wrap, toolbar, content, sourceArea, status, popover, fileInput });
+    Object.assign(this, { wrap, toolbar, content, sourceArea, status, message, countEl, popover, fileInput });
     this.history = new History(content);
     try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { /* old browsers */ }
   }
@@ -229,7 +254,12 @@ export class GhostEditor {
     c.addEventListener('drop', e => this.onDrop(e));
     c.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) e.preventDefault(); });
     c.addEventListener('focus', () => { this.wrap.classList.add('ge-focused'); this.emit('focus', this); });
-    c.addEventListener('blur', () => { this.wrap.classList.remove('ge-focused'); this.emit('blur', this); });
+    c.addEventListener('blur', () => {
+      this.wrap.classList.remove('ge-focused');
+      this.validation.touched = true;
+      if (this.options.validateOn !== 'submit' && this.hasRules()) this.validate();
+      this.emit('blur', this);
+    });
     c.addEventListener('click', e => {
       const img = e.target.closest?.('img');
       if (img && c.contains(img)) this.selectImage(img); else this.deselectImage();
@@ -251,8 +281,18 @@ export class GhostEditor {
     this.popover.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); this.closePopover(); this.focus(); } });
 
     if (this.isTextarea && this.source.form) {
-      this._onSubmit = () => this.syncTextarea();
-      this.source.form.addEventListener('submit', this._onSubmit);
+      this._onSubmit = e => {
+        this.syncTextarea();
+        if (this.source.form.noValidate || e.submitter?.formNoValidate || !this.hasRules()) return;
+        if (!this.validate().valid) {
+          // stop the submit, including handlers like Livewire's wire:submit on the same form
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.focus();
+          this.wrap.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+        }
+      };
+      this.source.form.addEventListener('submit', this._onSubmit, true);
     }
   }
 
@@ -337,7 +377,7 @@ export class GhostEditor {
   saveRange() { const r = this.getRange(); if (r) this.savedRange = r.cloneRange(); }
 
   restoreRange() {
-    if (this.getRange()) return;
+    if (this.getRange()) { if (!this.hasFocus()) this.content.focus({ preventScroll: true }); return; }
     this.content.focus({ preventScroll: true });
     const sel = document.getSelection();
     sel.removeAllRanges();
@@ -392,6 +432,9 @@ export class GhostEditor {
     if (this.state.source) return sanitize(this.sourceArea.value, this.rules);
     if (this.isEmpty()) return '';
     const clone = this.content.cloneNode(true);
+    const blank = el => /^(P|H[1-6]|BLOCKQUOTE)$/.test(el.tagName) && !el.textContent.replace(INVISIBLE, '') && !el.querySelector('img');
+    while (clone.firstElementChild && blank(clone.firstElementChild)) clone.firstElementChild.remove();
+    while (clone.lastElementChild && blank(clone.lastElementChild)) clone.lastElementChild.remove();
     clone.querySelectorAll('img[data-ge-uploading]').forEach(i => i.remove());
     clone.querySelectorAll('pre').forEach(p => { if (p.lastChild?.nodeType === 3) p.lastChild.textContent = p.lastChild.textContent.replace(/\n$/, ''); });
     const walker = document.createTreeWalker(clone, NodeFilter.SHOW_TEXT);
@@ -421,14 +464,78 @@ export class GhostEditor {
   setMarkdown(md, opts) { return this.setHTML(markdownToHtml(md), opts); }
   getJSON() { return htmlToJson(this.getHTML()); }
   setJSON(json, opts) { return this.setHTML(jsonToHtml(typeof json === 'string' ? JSON.parse(json) : json), opts); }
-  getText() { return htmlToText(this.state.source ? sanitize(this.sourceArea.value, this.rules) : this.content.innerHTML).replace(/\u200B/g, ''); }
+  getText() { return htmlToText(this.state.source ? sanitize(this.sourceArea.value, this.rules) : this.content.innerHTML).replace(/[\u200B\u200C\u200D\uFEFF]/g, '').trim(); }
 
+  /** True when there is no visible text and no image: spaces, empty lines and invisible characters don't count. */
   isEmpty() {
     const c = this.content;
-    return !c.textContent.trim() && !c.querySelector('img,hr,table');
+    return !c.textContent.replace(INVISIBLE, '') && !c.querySelector('img');
   }
 
-  count() { const text = this.getText(); return { words: countWords(text), characters: text.length }; }
+  count() {
+    if (this.isEmpty()) return { words: 0, characters: 0 };
+    const text = this.getText();
+    return { words: countWords(text), characters: text.length };
+  }
+
+  /* ================= validation ================= */
+
+  hasRules() {
+    const o = this.options;
+    return !!(o.required || o.minLength || o.maxLength || o.minWords || o.maxWords || typeof o.validate === 'function' || this.validation?.serverError);
+  }
+
+  /** A label that may be a function or a string with {n}, {min}, {max} placeholders. */
+  t(key, ...args) {
+    const v = this.labels[key];
+    if (typeof v === 'function') return v(...args);
+    return String(v ?? '').replace(/\{(n|min|max)\}/g, (_, k) => ({ min: args[0], max: args[0], n: args[1] ?? args[0] }[k]));
+  }
+
+  /**
+   * Checks the rules and shows the first error under the editor.
+   * @returns {{ valid: boolean, errors: {rule: string, message: string}[], message: string, words: number, characters: number, empty: boolean }}
+   */
+  validate({ show = true } = {}) {
+    const o = this.options;
+    const { words, characters } = this.count();
+    const empty = this.isEmpty();
+    const errors = [];
+    const add = (rule, message) => errors.push({ rule, message });
+    if (this.validation.serverError) add('server', this.validation.serverError);
+    if (o.required && empty) add('required', this.t('required'));
+    if (!empty) {   // like HTML forms, length rules only apply once something is entered
+      if (o.minLength && characters < o.minLength) add('minLength', this.t('minLength', o.minLength, characters));
+      if (o.maxLength && characters > o.maxLength) add('maxLength', this.t('maxLength', o.maxLength, characters));
+      if (o.minWords && words < o.minWords) add('minWords', this.t('minWords', o.minWords, words));
+      if (o.maxWords && words > o.maxWords) add('maxWords', this.t('maxWords', o.maxWords, words));
+    }
+    if (typeof o.validate === 'function') {
+      let r;
+      try { r = o.validate(this, { words, characters, empty }); } catch (e) { r = e.message || false; }
+      if (r === false) add('custom', this.t('invalid'));
+      else if (typeof r === 'string' && r) add('custom', r);
+    }
+    const result = { valid: !errors.length, errors, message: errors[0]?.message || '', words, characters, empty };
+    this.validation.result = result;
+    if (show) {
+      this.validation.shown = !result.valid;
+      this.message.textContent = result.message;
+      if (result.message) this.status.hidden = false;
+      this.wrap.classList.toggle('ge-invalid', !result.valid);
+      this.content.setAttribute('aria-invalid', String(!result.valid));
+      this.emit(result.valid ? 'valid' : 'invalid', result);
+    }
+    this.emit('validate', result);
+    return result;
+  }
+
+  /** Checks the rules without showing anything. */
+  isValid() { return this.validate({ show: false }).valid; }
+
+  /** Shows an error from your server (for example Laravel's $errors). It clears when the user edits. */
+  setError(message) { this.validation.serverError = message || null; this.validate(); return this; }
+  clearError() { this.validation.serverError = null; this.validate(); return this; }
 
   clear() { return this.setHTML(''); }
 
@@ -492,7 +599,12 @@ export class GhostEditor {
       case 'link': this.applyLink(value, extra); break;
       case 'unlink': this.removeLink(); break;
       case 'image': this.insertFragment(`<img src="${String(value).replace(/"/g, '&quot;')}" alt="${String(extra?.alt || '').replace(/"/g, '&quot;')}">`); break;
-      case 'table': this.insertFragment(tableHtml(value?.rows || 3, value?.cols || 3, value?.header !== false) + '<p><br></p>'); break;
+      case 'table': {
+        this.insertFragment(tableHtml(value?.rows || 3, value?.cols || 3, value?.header !== false).replace('<table>', '<table data-ge-new>') + '<p><br></p>');
+        const table = this.content.querySelector('table[data-ge-new]');
+        if (table) { table.removeAttribute('data-ge-new'); this.caretInto(table.querySelector('th,td'), false); }
+        break;
+      }
       case 'hr': this.insertFragment('<hr><p><br></p>'); break;
       case 'clear': native('removeFormat'); this.unwrapInSelection('code:not(pre code),mark,span'); break;
       default:
@@ -1145,9 +1257,14 @@ export class GhostEditor {
   }
 
   changed({ immediate = false } = {}) {
-    this.content.classList.toggle('ge-empty', this.isEmpty() && this.content.querySelectorAll('p,h1,h2,h3,h4,li,pre,blockquote').length <= 1);
+    this.content.classList.toggle('ge-empty', this.isEmpty() && !this.content.querySelector('table,hr') && this.content.querySelectorAll('p,h1,h2,h3,h4,li,pre,blockquote').length <= 1);
     this.updateStatus();
     if (this._booting) { this.syncTextarea(); return; }
+    if (this.validation.serverError && !immediate) this.validation.serverError = null;   // the user changed it
+    const v = this.options.validateOn;
+    if (this.hasRules() || this.validation.shown) {
+      if (v === 'input' || this.validation.shown || (v === 'blur' && this.validation.touched)) this.validate();
+    }
     this.emit('input', this);
     clearTimeout(this._changeTimer);
     const fire = () => { this.syncTextarea(); this.emit('change', this); };
@@ -1156,18 +1273,21 @@ export class GhostEditor {
 
   updateStatus() {
     const o = this.options;
-    if (!o.counter) return;
+    if (!o.counter) { this.countEl.textContent = ''; return; }
     const { words, characters } = this.count();
     const parts = [];
-    if (o.counter === true || o.counter === 'words') parts.push(this.labels.words(words));
-    if (o.maxLength) parts.push(this.labels.limit(characters, o.maxLength));
-    else if (o.counter === true || o.counter === 'characters') parts.push(this.labels.chars(characters));
-    this.status.textContent = parts.join(' · ');
-    this.status.classList.toggle('ge-over', !!(o.maxLength && characters > o.maxLength));
+    const showWords = o.counter === true || o.counter === 'words';
+    const showChars = o.counter === true || o.counter === 'characters';
+    if (showWords || o.maxWords) parts.push(o.maxWords ? this.t('wordLimit', words, o.maxWords) : this.t('words', words));
+    if (o.maxLength) parts.push(this.t('limit', characters, o.maxLength));
+    else if (showChars || o.minLength) parts.push(this.t('chars', characters));
+    if (o.minLength && characters < o.minLength) parts.push(this.t('minHint', o.minLength));
+    this.countEl.textContent = parts.join(' · ');
+    this.countEl.classList.toggle('ge-over', !!((o.maxLength && characters > o.maxLength) || (o.maxWords && words > o.maxWords)));
   }
 
   flashLimit() {
-    this.status.classList.add('ge-over');
+    this.countEl.classList.add('ge-over');
     clearTimeout(this._flash);
     this._flash = setTimeout(() => this.updateStatus(), 900);
   }
@@ -1259,7 +1379,8 @@ export class GhostEditor {
     this.syncTextarea();
     document.removeEventListener('selectionchange', this._onSel);
     document.removeEventListener('mousedown', this._onDocDown);
-    if (this._onSubmit) this.source.form?.removeEventListener('submit', this._onSubmit);
+    if (this._onSubmit) this.source.form?.removeEventListener('submit', this._onSubmit, true);
+    if (this._hadRequired) this.source.setAttribute('required', '');
     document.documentElement.classList.remove('ge-noscroll');
     const html = this.getHTML();
     this.wrap.remove();

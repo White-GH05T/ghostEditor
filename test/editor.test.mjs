@@ -138,8 +138,10 @@ test('links: adds https and new-tab attributes', async () => {
 test('tables: insert and edit', async () => {
   await empty();
   await page.evaluate(() => ed.exec('table', { rows: 2, cols: 2 }));
+  assert.equal(await html(), '', 'an empty table counts as empty');
+  await page.keyboard.type('Name');
   let out = await html();
-  assert.match(out, /^<table><thead><tr><th><\/th><th><\/th><\/tr><\/thead><tbody><tr><td><\/td><td><\/td><\/tr><\/tbody><\/table>/);
+  assert.match(out, /^<table><thead><tr><th>Name<\/th><th><\/th><\/tr><\/thead><tbody><tr><td><\/td><td><\/td><\/tr><\/tbody><\/table>/);
   await page.evaluate(() => { ed.caretInto(ed.content.querySelector('th')); ed.tableCommand('colRight'); ed.caretInto(ed.content.querySelector('td')); ed.tableCommand('rowBelow'); });
   const shape = await page.evaluate(() => [...ed.content.querySelector('table').rows].map(r => r.cells.length));
   assert.deepEqual(shape, [3, 3, 3]);
@@ -211,6 +213,95 @@ test('image upload hook replaces the preview with the returned URL', async () =>
   });
   assert.equal(out, '<p><img src="https://cdn.test/dot.png" alt="uploaded"></p>');
   await p4.close();
+});
+
+test('spaces, empty lines and invisible characters count as empty', async () => {
+  await empty();
+  await page.keyboard.type('   ');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('  ');
+  const r = await page.evaluate(() => ({ empty: ed.isEmpty(), html: ed.getHTML(), count: ed.count(), text: ed.getText() }));
+  assert.deepEqual(r, { empty: true, html: '', count: { words: 0, characters: 0 }, text: '' });
+  await page.evaluate(() => ed.setHTML('<p>&nbsp;</p><p>\u200B</p><p><br></p>'));
+  assert.equal(await page.evaluate(() => ed.isEmpty()), true);
+  await page.waitForTimeout(250);
+  assert.equal(await page.inputValue('#t'), '');
+  // blank lines around real text are trimmed
+  await page.evaluate(() => ed.setHTML('<p> </p><p><br></p><p>hi</p><p>&nbsp;</p>'));
+  assert.equal(await html(), '<p>hi</p>');
+});
+
+async function validationPage(markup, options = {}) {
+  const p = await browser.newPage();
+  await p.goto(`${base}/test/fixture.html`);
+  await p.waitForFunction(() => window.ready);
+  await p.evaluate(([m, o]) => {
+    document.body.insertAdjacentHTML('beforeend', m);
+    window.submitted = 0;
+    document.querySelector('#vf').addEventListener('submit', e => { e.preventDefault(); window.submitted++; });
+    window.v = new GE('#vt', o);
+  }, [markup, options]);
+  return p;
+}
+
+test('required textarea: blocks submit while empty, shows the message, allows it once filled', async () => {
+  const p = await validationPage('<form id="vf"><textarea id="vt" name="body" required></textarea><button id="go">Send</button></form>');
+  assert.equal(await p.evaluate(() => document.querySelector('#vt').hasAttribute('required')), false, 'hidden textarea must not keep required');
+  await p.evaluate(() => { v.focus(); });
+  await p.keyboard.type('   ');
+  await p.click('#go');
+  let r = await p.evaluate(() => ({ submitted, msg: v.message.textContent, invalid: v.content.getAttribute('aria-invalid'), cls: v.wrap.classList.contains('ge-invalid') }));
+  assert.deepEqual(r, { submitted: 0, msg: 'This field is required.', invalid: 'true', cls: true });
+  await p.evaluate(() => v.focus());
+  await p.keyboard.type('Hello');
+  r = await p.evaluate(() => ({ msg: v.message.textContent, invalid: v.content.getAttribute('aria-invalid') }));
+  assert.deepEqual(r, { msg: '', invalid: 'false' }, 'error clears as soon as it is fixed');
+  await p.click('#go');
+  assert.equal(await p.evaluate(() => submitted), 1);
+  await p.close();
+});
+
+test('length and word rules, counter in the corner', async () => {
+  const p = await validationPage('<form id="vf"><textarea id="vt" minlength="10" maxlength="20"></textarea></form>', { maxWords: 3, validateOn: 'input' });
+  await p.evaluate(() => v.focus());
+  await p.keyboard.type('Hi');
+  let r = await p.evaluate(() => ({ msg: v.message.textContent, count: v.countEl.textContent }));
+  assert.equal(r.msg, 'Enter at least 10 characters (2 so far).');
+  assert.equal(r.count, '1 / 3 words · 2 / 20 · min 10');
+  await p.keyboard.type(' there friend and');
+  r = await p.evaluate(() => ({ msg: v.message.textContent, valid: v.isValid(), errors: v.validate({ show: false }).errors.map(e => e.rule) }));
+  assert.equal(r.valid, false);
+  assert.deepEqual(r.errors, ['maxWords']);
+  assert.equal(r.msg, 'Use 3 words or fewer (4 now).');
+  await p.close();
+});
+
+test('custom rule, custom message and server error', async () => {
+  const p = await validationPage('<form id="vf"><textarea id="vt"></textarea></form>', {
+    required: true, labels: { required: 'Please write your message.' }, validateOn: 'input',
+  });
+  const r = await p.evaluate(() => {
+    v.options.validate = ed => (/lorem/i.test(ed.getText()) ? 'Replace the placeholder text.' : true);
+    const a = v.validate().message;
+    v.setHTML('<p>Lorem ipsum</p>');
+    const b = v.validate().message;
+    v.setHTML('<p>Real text</p>');
+    v.setError('The body has already been taken.');
+    const c = v.message.textContent;
+    return { a, b, c };
+  });
+  assert.deepEqual(r, { a: 'Please write your message.', b: 'Replace the placeholder text.', c: 'The body has already been taken.' });
+  await p.evaluate(() => v.focus());
+  await p.keyboard.type('!');
+  assert.equal(await p.evaluate(() => v.message.textContent), '', 'server error clears when the user edits');
+  await p.close();
+});
+
+test('Arabic validation messages', async () => {
+  const p = await validationPage('<form id="vf"><textarea id="vt"></textarea></form>', { required: true, lang: 'ar' });
+  assert.equal(await p.evaluate(() => v.validate().message), 'هذا الحقل مطلوب.');
+  await p.close();
 });
 
 test('no errors on the page', async () => {

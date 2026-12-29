@@ -183,11 +183,16 @@
 .ge-source[hidden] { display: none; }
 
 .ge-status {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
   padding: 6px 12px; font-size: 12px; color: var(--ge-muted); border-top: 1px solid var(--ge-border);
-  text-align: end; font-variant-numeric: tabular-nums;
 }
 .ge-status[hidden] { display: none; }
-.ge-status.ge-over { color: var(--ge-danger); font-weight: 600; }
+.ge-message { color: var(--ge-danger); font-weight: 500; text-align: start; }
+.ge-message:empty { display: none; }
+.ge-count { margin-inline-start: auto; text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ge-count.ge-over { color: var(--ge-danger); font-weight: 600; }
+.ge.ge-invalid { border-color: var(--ge-danger); }
+.ge.ge-invalid.ge-focused { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ge-danger) 20%, transparent); }
 
 .ge.ge-readonly .ge-toolbar { opacity: .6; }
 

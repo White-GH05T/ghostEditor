@@ -15,7 +15,8 @@ A rich text editor you can shape to any app. You set the rules for every tag, at
 - **Tables.** Insert with a grid picker, add or remove rows and columns, toggle the header row, and move between cells with Tab.
 - **Formatting.** Headings, quotes, code blocks, lists, links, colours, highlight, alignment, sub and superscript, an HTML source view and full screen.
 - **Markdown shortcuts.** Type `## `, `- `, `1. `, `> `, ` ``` ` or `---` at the start of a line, and `**bold**`, `_italic_` or `` `code` `` anywhere.
-- **Output formats.** Get and set HTML, Markdown and JSON, or read plain text, with word and character counts and a length limit.
+- **Output formats.** Get and set HTML, Markdown and JSON, or read plain text.
+- **Validation.** `required`, min and max characters, min and max words, and your own rules. Spaces and empty lines count as empty. Errors show under the editor, with a live counter in the corner, and an invalid form submit is blocked. Server errors (Laravel `$errors`) can be shown too.
 - **Themes and languages.** 8 themes made from CSS variables. English and Arabic with right-to-left support, and every label can be replaced.
 - **Forms.** Point it at a `<textarea>` and the form posts clean HTML. It works with Laravel, Livewire, Alpine and Vue `v-model`.
 - **Accessible.** Real buttons with labels and pressed states, keyboard shortcuts, and keyboard-friendly panels.
@@ -46,7 +47,7 @@ editor.on('change', () => save(editor.getHTML()));
 <div data-ghost-editor data-theme="auto"></div>
 ```
 
-Every element with `data-ghost-editor` becomes an editor when the page loads. You can set options with `data-toolbar`, `data-theme`, `data-placeholder`, `data-lang`, `data-dir`, `data-paste`, `data-images="false"`, `data-min-height`, `data-max-length` and `data-format`, or pass JSON: `data-ghost-editor='{"toolbar":"basic"}'`. To create one yourself, use `new GhostEditor(el, options)` or `GhostEditor.create(el, options)`.
+Every element with `data-ghost-editor` becomes an editor when the page loads. You can set options with `data-toolbar`, `data-theme`, `data-placeholder`, `data-lang`, `data-dir`, `data-paste`, `data-images="false"`, `data-min-height` and `data-format`, plus validation with `data-required`, `data-min-length`, `data-max-length`, `data-min-words`, `data-max-words`, `data-validate-on` and `data-error`, or pass JSON: `data-ghost-editor='{"toolbar":"basic"}'`. To create one yourself, use `new GhostEditor(el, options)` or `GhostEditor.create(el, options)`.
 
 ### Laravel (Blade, Livewire)
 
@@ -93,6 +94,13 @@ Route::post('/editor/images', function (Request $request) {
 })->middleware('auth');
 ```
 
+Show Laravel's validation error under the editor with `data-error`:
+
+```blade
+<textarea name="body" required minlength="20" data-ghost-editor
+          data-error="{{ $errors->first('body') }}">{{ old('body') }}</textarea>
+```
+
 Always sanitize HTML again on the server before you show it to other people, for example with [mews/purifier](https://github.com/mewebstudio/Purifier). The editor's sanitizer protects the editor, but anyone can send any HTML to your server.
 
 ## Options
@@ -111,7 +119,8 @@ new GhostEditor('#editor', {
   icons: {},                      // replace any icon with your SVG: { bold: '<svg…>' }
   dir: null,                      // 'ltr', 'rtl' or 'auto' (Arabic sets rtl)
   readOnly: false, spellcheck: true, autofocus: false,
-  maxLength: null,                // character limit
+  required: false, minLength: null, maxLength: null, minWords: null, maxWords: null,
+  validate: null, validateOn: 'blur',   // see Validation
   counter: true,                  // true, 'words', 'characters' or false
   markdownShortcuts: true,
   changeDelay: 150,               // ms before 'change' fires
@@ -189,6 +198,30 @@ editor.on('paste', e => {
 });
 ```
 
+## Validation
+
+```js
+new GhostEditor('#body', {
+  required: true,
+  minLength: 20,          // characters, once something is entered
+  maxLength: 2000,        // typing stops at the limit
+  minWords: 5,
+  maxWords: 300,
+  validate: (editor, { words, characters, empty }) =>
+    /lorem ipsum/i.test(editor.getText()) ? 'Replace the placeholder text.' : true,
+  validateOn: 'blur',     // 'blur' (default), 'input' or 'submit'
+  labels: { required: 'Please write your message.' },   // change any message
+});
+```
+
+- **Empty means empty.** Spaces, Enter presses, non-breaking spaces and zero-width characters are not content. An empty editor gives `''` from `getHTML()`, a count of 0, and an empty textarea value, so Laravel's `required` rule works on the server too.
+- **The counter in the corner** shows words and characters: `2 / 2000` with `maxLength`, `· min 20` until `minLength` is reached, and `/ 300 words` with `maxWords`. It turns red over a limit.
+- **Errors** appear under the editor after the user leaves it. They update while typing and disappear as soon as the problem is fixed. The editor gets `aria-invalid` and a red border.
+- **Forms.** On a `<textarea>`, the editor reads `required`, `minlength` and `maxlength`, and blocks the submit while invalid, including Livewire's `wire:submit`. Add `novalidate` to the form to turn this off.
+- **In code:** `editor.validate()` returns `{ valid, errors, message, words, characters, empty }` and shows the error. `editor.isValid()` checks without showing anything. `editor.setError('…')` shows a server error, which clears when the user edits. You can also listen for the `validate`, `valid` and `invalid` events.
+
+The counts are based on the visible text. If your server limits the stored HTML length (for example Laravel's `max:` on the column), allow room for the tags.
+
 ## Methods
 
 | Method | Description |
@@ -197,6 +230,7 @@ editor.on('paste', e => {
 | `getMarkdown()` / `setMarkdown(md)` | Markdown out and in, including tables and fenced code |
 | `getJSON()` / `setJSON(json)` | A JSON tree: `{ type: 'doc', content: [...] }` |
 | `getText()`, `count()`, `isEmpty()` | Plain text, `{ words, characters }`, empty check |
+| `validate()`, `isValid()`, `setError(msg)`, `clearError()` | Validation (see above) |
 | `insertHTML(html)`, `insertText(text)` | Insert at the caret (sanitized) |
 | `insertImageFile(file)` | Insert and upload an image file |
 | `exec(command, value)` | Run a command: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`, `superscript`, `block` (`'h2'`…), `blockquote`, `codeBlock`, `bulletList`, `orderedList`, `indent`, `outdent`, `align` (`'center'`…), `color`, `highlight`, `link` (url), `unlink`, `image` (src), `table` (`{ rows, cols }`), `hr`, `clear`, `undo`, `redo`, `source`, `fullscreen` |
@@ -204,7 +238,7 @@ editor.on('paste', e => {
 | `setTheme(name)`, `setReadOnly(bool)`, `setOptions({...})` | Change things live |
 | `addButton(button)` | Add a custom toolbar button |
 | `focus()`, `blur()`, `clear()`, `destroy()` | `destroy()` puts the original element back |
-| `on(event, fn)`, `off(event, fn)` | Events: `ready`, `input`, `change`, `focus`, `blur`, `selectionchange`, `paste`, `imageUpload`, `error`, `source`, `fullscreen`, `destroy` |
+| `on(event, fn)`, `off(event, fn)` | Events: `ready`, `input`, `change`, `focus`, `blur`, `selectionchange`, `paste`, `imageUpload`, `error`, `validate`, `valid`, `invalid`, `source`, `fullscreen`, `destroy` |
 
 Static helpers: `GhostEditor.autoInit()`, `GhostEditor.get(el)`, `GhostEditor.sanitize()`, `htmlToMarkdown()`, `markdownToHtml()`, `htmlToJson()`, `jsonToHtml()`, `htmlToText()`.
 

@@ -81,7 +81,25 @@ export interface ImageOptions {
 
 export interface Labels { [key: string]: string | ((...args: any[]) => string) }
 
+export interface ValidationError {
+  rule: 'required' | 'minLength' | 'maxLength' | 'minWords' | 'maxWords' | 'custom' | 'server';
+  message: string;
+}
+
+export interface ValidationResult {
+  valid: boolean;
+  errors: ValidationError[];
+  /** The first error message, or '' when valid. */
+  message: string;
+  words: number;
+  characters: number;
+  empty: boolean;
+}
+
 export interface EditorEvents {
+  validate: ValidationResult;
+  valid: ValidationResult;
+  invalid: ValidationResult;
   ready: GhostEditor;
   input: GhostEditor;
   change: GhostEditor;
@@ -118,8 +136,18 @@ export interface GhostEditorOptions {
   readOnly?: boolean;
   spellcheck?: boolean;
   autofocus?: boolean;
-  /** Maximum number of characters. */
+  /** Maximum number of characters (typing stops at the limit). Read from a textarea's maxlength too. */
   maxLength?: number | null;
+  /** Minimum number of characters, once something is entered. Read from a textarea's minlength too. */
+  minLength?: number | null;
+  minWords?: number | null;
+  maxWords?: number | null;
+  /** Content must not be empty (spaces and empty lines count as empty). Read from a textarea's required too. */
+  required?: boolean;
+  /** Your own rule: return true, false, or an error message. */
+  validate?: ((editor: GhostEditor, info: { words: number; characters: number; empty: boolean }) => boolean | string) | null;
+  /** When errors appear: after leaving the editor ('blur', then live), while typing ('input') or on submit only. */
+  validateOn?: 'blur' | 'input' | 'submit';
   /** Status bar: true for words and characters, or just one, or false to hide it. */
   counter?: boolean | 'words' | 'characters';
   /** Typing # , - , 1. , > , ``` and --- at the start of a line formats it; **bold**, _italic_ and `code` work inline. */
@@ -158,6 +186,10 @@ export declare class GhostEditor {
   readonly toolbar: HTMLDivElement;
   readonly content: HTMLDivElement;
   readonly sourceArea: HTMLTextAreaElement;
+  /** The error message area under the editor. */
+  readonly message: HTMLDivElement;
+  /** The counter in the corner. */
+  readonly countEl: HTMLDivElement;
   readonly state: { source: boolean; fullscreen: boolean; readOnly: boolean };
 
   getHTML(): string;
@@ -167,7 +199,15 @@ export declare class GhostEditor {
   getJSON(): JsonDoc;
   setJSON(json: JsonDoc | string, options?: { silent?: boolean }): this;
   getText(): string;
+  /** True when there is no visible text and no image. Spaces, empty lines and invisible characters don't count. */
   isEmpty(): boolean;
+  /** Checks the rules and shows the first error under the editor (unless show is false). */
+  validate(options?: { show?: boolean }): ValidationResult;
+  /** Checks the rules without showing anything. */
+  isValid(): boolean;
+  /** Shows an error from your server, such as a Laravel validation message. It clears when the user edits. */
+  setError(message: string | null): this;
+  clearError(): this;
   count(): { words: number; characters: number };
   clear(): this;
   insertHTML(html: string): this;

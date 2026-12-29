@@ -48,6 +48,9 @@ function create() {
     images: value('images') === 'on' ? { maxSize: 2 * 1024 * 1024 } : false,
     lang,
     readOnly: form.elements.readOnly.checked,
+    required: form.elements.required.checked,
+    minLength: form.elements.limit.checked ? 20 : null,
+    maxLength: form.elements.limit.checked ? 300 : null,
     minHeight: 320,
     maxHeight: 560,
     stickyOffset: 0,
@@ -84,8 +87,14 @@ form.addEventListener('change', e => {
   else if (n === 'toolbar') editor.setOptions({ toolbar: value('toolbar') });
   else if (n === 'paste') { editor.setOptions({ paste: value('paste') }); note.textContent = { clean: 'Pasted content keeps headings, lists, links and basic formatting.', plain: 'Pasted content becomes plain paragraphs.', keep: 'Pasted content keeps everything the rules allow, including colours.' }[value('paste')]; }
   else if (n === 'readOnly') editor.setReadOnly(form.elements.readOnly.checked);
+  else if (n === 'required' || n === 'limit') { rebuild(); const r = editor.validate(); note.textContent = r.valid ? 'Valid. Clear the text or type past the limit to see the errors.' : r.message; }
   else if (n === 'lang') { content = SAMPLE[value('lang')]; rebuild(false); }
   else if (n === 'images') { rebuild(); note.textContent = value('images') === 'on' ? 'Images can be inserted, pasted or dropped (up to 2 MB here).' : 'Images are removed from typing, pasting and dropping.'; }
+});
+
+document.getElementById('check').addEventListener('click', () => {
+  const r = editor.validate();
+  note.textContent = r.valid ? `Valid: ${r.words} words, ${r.characters} characters.` : r.message;
 });
 
 document.querySelectorAll('[role=tab]').forEach(tab => tab.addEventListener('click', () => {
