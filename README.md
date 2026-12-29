@@ -6,7 +6,7 @@
 
 A rich text editor you can shape to any app. You set the rules for every tag, attribute and paste. You can add your own buttons, upload images your way, switch themes, and get the content back as HTML, Markdown or JSON.
 
-**Live playground:** [ghosteditor-ten.vercel.app](https://ghosteditor-ten.vercel.app)
+**Live playground:** [my-ghosteditor.vercel.app](https://my-ghosteditor.vercel.app)
 
 - **No dependencies.** 23 KB gzipped, plus 4 KB of CSS.
 - **Control every element.** Allowed tags, attributes, styles, classes and link protocols, plus a hook to change or remove any element.
