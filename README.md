@@ -1,0 +1,255 @@
+# ghostEditor
+
+[![test](https://github.com/White-GH05T/ghostEditor/actions/workflows/test.yml/badge.svg)](https://github.com/White-GH05T/ghostEditor/actions/workflows/test.yml)
+[![npm](https://img.shields.io/npm/v/@white_ghost/ghost-editor.svg)](https://www.npmjs.com/package/@white_ghost/ghost-editor)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+A rich text editor you can shape to any app. You set the rules for every tag, attribute and paste. You can add your own buttons, upload images your way, switch themes, and get the content back as HTML, Markdown or JSON.
+
+**Live playground:** [ghosteditor.vercel.app](https://ghosteditor.vercel.app)
+
+- **No dependencies.** 23 KB gzipped, plus 4 KB of CSS.
+- **Control every element.** Allowed tags, attributes, styles, classes and link protocols, plus a hook to change or remove any element.
+- **Paste control.** Choose to clean up, keep text only, or keep formatting. Pasted images can be removed, kept or uploaded, and links, headings, tables and lists can each be dropped. Word and Google Docs markup is converted to clean tags. You can inspect or cancel every paste.
+- **Images.** Use your own upload function, set a size limit, insert by URL, resize, align and add alt text, or turn images off entirely.
+- **Tables.** Insert with a grid picker, add or remove rows and columns, toggle the header row, and move between cells with Tab.
+- **Formatting.** Headings, quotes, code blocks, lists, links, colours, highlight, alignment, sub and superscript, an HTML source view and full screen.
+- **Markdown shortcuts.** Type `## `, `- `, `1. `, `> `, ` ``` ` or `---` at the start of a line, and `**bold**`, `_italic_` or `` `code` `` anywhere.
+- **Output formats.** Get and set HTML, Markdown and JSON, or read plain text, with word and character counts and a length limit.
+- **Themes and languages.** 8 themes made from CSS variables. English and Arabic with right-to-left support, and every label can be replaced.
+- **Forms.** Point it at a `<textarea>` and the form posts clean HTML. It works with Laravel, Livewire, Alpine and Vue `v-model`.
+- **Accessible.** Real buttons with labels and pressed states, keyboard shortcuts, and keyboard-friendly panels.
+- **TypeScript types included.**
+
+## Install
+
+### npm
+
+```bash
+npm install @white_ghost/ghost-editor
+```
+
+```js
+import GhostEditor from '@white_ghost/ghost-editor';
+import '@white_ghost/ghost-editor/css';
+
+const editor = new GhostEditor('#editor', { placeholder: 'Write something…' });
+editor.on('change', () => save(editor.getHTML()));
+```
+
+### Script tag
+
+```html
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@white_ghost/ghost-editor@1/dist/ghost-editor.min.css">
+<script src="https://cdn.jsdelivr.net/npm/@white_ghost/ghost-editor@1/dist/ghost-editor.min.js"></script>
+
+<div data-ghost-editor data-theme="auto"></div>
+```
+
+Every element with `data-ghost-editor` becomes an editor when the page loads. You can set options with `data-toolbar`, `data-theme`, `data-placeholder`, `data-lang`, `data-dir`, `data-paste`, `data-images="false"`, `data-min-height`, `data-max-length` and `data-format`, or pass JSON: `data-ghost-editor='{"toolbar":"basic"}'`. To create one yourself, use `new GhostEditor(el, options)` or `GhostEditor.create(el, options)`.
+
+### Laravel (Blade, Livewire)
+
+```blade
+<form method="POST" action="{{ route('posts.store') }}">
+    @csrf
+    <textarea name="body" data-ghost-editor data-toolbar="basic">{{ old('body', $post->body) }}</textarea>
+    <button>Save</button>
+</form>
+```
+
+The textarea stays in sync, so the form posts clean HTML. It also fires `input` events, so `wire:model` works with Livewire. Wrap the editor in `wire:ignore` so Livewire doesn't redraw it:
+
+```blade
+<div wire:ignore>
+    <textarea wire:model="body" data-ghost-editor></textarea>
+</div>
+```
+
+Image uploads to Laravel storage:
+
+```js
+new GhostEditor('#body', {
+  images: {
+    upload: async file => {
+      const body = new FormData();
+      body.append('image', file);
+      const res = await fetch('/editor/images', {
+        method: 'POST',
+        body,
+        headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
+      });
+      if (!res.ok) throw new Error('Upload failed');
+      return (await res.json()).url;
+    },
+  },
+});
+```
+
+```php
+Route::post('/editor/images', function (Request $request) {
+    $path = $request->validate(['image' => 'required|image|max:5120'])['image']->store('editor', 'public');
+    return ['url' => Storage::url($path)];
+})->middleware('auth');
+```
+
+Always sanitize HTML again on the server before you show it to other people, for example with [mews/purifier](https://github.com/mewebstudio/Purifier). The editor's sanitizer protects the editor, but anyone can send any HTML to your server.
+
+## Options
+
+```js
+new GhostEditor('#editor', {
+  value: '<p>Hello</p>',          // starting HTML (default: the textarea value or element HTML)
+  placeholder: 'Write something…',
+  theme: 'light',                 // light, dark, auto, paper, ocean, contrast, minimal, midnight
+  toolbar: 'full',                // 'full', 'basic', 'minimal', 'none' or your own list
+  blocks: ['p', 'h1', 'h2', 'h3', 'h4', 'blockquote', 'pre'],
+  minHeight: 200, maxHeight: null, height: null,
+  stickyToolbar: true, stickyOffset: 0,
+  lang: 'en',                     // 'en' or 'ar'
+  labels: {},                     // replace any label: { bold: 'Strong' }
+  icons: {},                      // replace any icon with your SVG: { bold: '<svg…>' }
+  dir: null,                      // 'ltr', 'rtl' or 'auto' (Arabic sets rtl)
+  readOnly: false, spellcheck: true, autofocus: false,
+  maxLength: null,                // character limit
+  counter: true,                  // true, 'words', 'characters' or false
+  markdownShortcuts: true,
+  changeDelay: 150,               // ms before 'change' fires
+  textareaFormat: 'html',         // what a textarea receives: html, markdown, json, text
+  colors: [/* text colours */], highlights: [/* highlight colours */],
+  images: { enabled: true, upload: null, allowDataUrl: true, allowUrl: true, maxSize: 5 * 1024 * 1024, accept: 'image/*' },
+  links: { newTab: false, autoLink: true },
+  tables: true,
+  paste: { mode: 'clean', images: 'upload', keepLinks: true, keepHeadings: true, keepTables: true, keepLists: true, keepStyles: false, keepClasses: false, autoLink: true, transform: null },
+  sanitize: {},                   // see below
+  on: { change: editor => {}, paste: event => {}, error: e => {} },
+});
+```
+
+### Toolbar
+
+Use a preset, or list the items you want in any order. `'|'` adds a separator.
+
+```js
+toolbar: ['undo', 'redo', '|', 'block', '|', 'bold', 'italic', 'underline', 'strike', 'code', '|',
+          'color', 'highlight', '|', 'link', 'image', 'table', 'hr', '|', 'bulletList', 'orderedList',
+          'indent', 'outdent', 'blockquote', 'codeBlock', '|', 'align', 'subscript', 'superscript',
+          'clear', '|', 'source', 'fullscreen']
+```
+
+Custom buttons can go anywhere in the list, or be added later:
+
+```js
+const signature = {
+  name: 'signature',
+  title: 'Insert signature',
+  icon: '<svg viewBox="0 0 20 20" width="18" height="18">…</svg>',   // or text, or a built-in icon name
+  run: editor => editor.insertHTML('<p>Regards,<br>Abdul</p>'),
+  active: editor => false,                                               // optional pressed state
+};
+new GhostEditor('#editor', { toolbar: ['bold', 'italic', '|', signature] });
+editor.addButton(signature);
+```
+
+### Controlling elements (sanitize)
+
+Everything that enters the editor (typed, pasted, set by code) and everything you read out goes through the same rules. Disallowed tags are unwrapped, so their text is kept. Scripts, styles, frames, forms and event handlers are always removed, as are `javascript:` links.
+
+```js
+sanitize: {
+  tags: ['p', 'br', 'h2', 'h3', 'strong', 'em', 'a', 'ul', 'ol', 'li', 'img'],   // only these
+  attributes: { a: ['href', 'title', 'target', 'rel'], img: ['src', 'alt'] },
+  styles: { '*': ['text-align'] },        // CSS properties kept in style=""
+  classes: ['lead', /^align-/],           // classes kept (others removed)
+  protocols: ['https', 'mailto'],         // allowed link protocols
+  transform: {
+    a: el => { if (!el.href.startsWith(location.origin)) el.rel = 'nofollow noopener'; return el; },
+    h1: el => { const h = document.createElement('h2'); h.append(...el.childNodes); return h; },   // h1 becomes h2
+    img: el => (el.src.startsWith('https://cdn.myapp.com/') ? el : false),                       // only our images
+  },
+}
+```
+
+`blocks`, `images: false` and `tables: false` also remove those elements from pasted and loaded content. The sanitizer is available on its own as `GhostEditor.sanitize(html, rules)`.
+
+### Paste
+
+```js
+paste: {
+  mode: 'clean',        // 'clean' keeps structure and basic formatting, 'plain' keeps text only, 'keep' keeps everything allowed
+  images: 'remove',     // 'keep', 'remove' or 'upload' (through images.upload)
+  keepLinks: false,     // also keepHeadings, keepTables, keepLists, keepStyles, keepClasses
+  transform: (html, { text }) => html.replace(/Confidential/g, ''),
+}
+
+editor.on('paste', e => {
+  // e.html, e.text, e.files, e.source ('paste' or 'drop')
+  if (e.text.length > 10000) e.preventDefault();   // block it
+  e.html = e.html.replace(/foo/g, 'bar');          // or change it
+});
+```
+
+## Methods
+
+| Method | Description |
+| --- | --- |
+| `getHTML()` / `setHTML(html)` | Clean HTML out and in (`''` when empty) |
+| `getMarkdown()` / `setMarkdown(md)` | Markdown out and in, including tables and fenced code |
+| `getJSON()` / `setJSON(json)` | A JSON tree: `{ type: 'doc', content: [...] }` |
+| `getText()`, `count()`, `isEmpty()` | Plain text, `{ words, characters }`, empty check |
+| `insertHTML(html)`, `insertText(text)` | Insert at the caret (sanitized) |
+| `insertImageFile(file)` | Insert and upload an image file |
+| `exec(command, value)` | Run a command: `bold`, `italic`, `underline`, `strike`, `code`, `subscript`, `superscript`, `block` (`'h2'`…), `blockquote`, `codeBlock`, `bulletList`, `orderedList`, `indent`, `outdent`, `align` (`'center'`…), `color`, `highlight`, `link` (url), `unlink`, `image` (src), `table` (`{ rows, cols }`), `hr`, `clear`, `undo`, `redo`, `source`, `fullscreen` |
+| `isActive(command)` | Whether a format is active at the caret |
+| `setTheme(name)`, `setReadOnly(bool)`, `setOptions({...})` | Change things live |
+| `addButton(button)` | Add a custom toolbar button |
+| `focus()`, `blur()`, `clear()`, `destroy()` | `destroy()` puts the original element back |
+| `on(event, fn)`, `off(event, fn)` | Events: `ready`, `input`, `change`, `focus`, `blur`, `selectionchange`, `paste`, `imageUpload`, `error`, `source`, `fullscreen`, `destroy` |
+
+Static helpers: `GhostEditor.autoInit()`, `GhostEditor.get(el)`, `GhostEditor.sanitize()`, `htmlToMarkdown()`, `markdownToHtml()`, `htmlToJson()`, `jsonToHtml()`, `htmlToText()`.
+
+## Themes
+
+`theme` sets `data-ge-theme` on the editor. Each theme is a set of CSS variables, so you can tweak one or write your own:
+
+```css
+.ge[data-ge-theme="brand"] {
+  --ge-bg: #fff; --ge-fg: #222; --ge-border: #e5e5e5; --ge-toolbar-bg: #fafafa;
+  --ge-accent: #e4572e; --ge-focus: #e4572e; --ge-active: #fde3da; --ge-active-fg: #9c2f10;
+  --ge-radius: 4px; --ge-content-font: Georgia, serif; --ge-content-size: 18px;
+}
+```
+
+You can find every variable at the top of `dist/ghost-editor.css`.
+
+## Keyboard
+
+| Keys | Action |
+| --- | --- |
+| Ctrl/⌘ + B, I, U | Bold, italic, underline |
+| Ctrl/⌘ + Shift + X | Strikethrough |
+| Ctrl/⌘ + E | Inline code |
+| Ctrl/⌘ + K | Link |
+| Ctrl/⌘ + Alt + 1–4, 0 | Heading 1–4, paragraph |
+| Ctrl/⌘ + Shift + 7 / 8 | Numbered / bulleted list |
+| Ctrl/⌘ + Z, Ctrl + Y or ⌘ + Shift + Z | Undo, redo |
+| Tab / Shift + Tab | Next / previous table cell, or indent / outdent a list |
+| Enter twice in a code block | Leave the code block |
+| Ctrl/⌘ + click a link | Open it |
+
+## Browser support
+
+Current Chrome, Edge, Firefox and Safari, on desktop and mobile.
+
+## Development
+
+```bash
+npm install
+npm run build      # dist/
+npm test           # browser tests with Playwright
+npm run site       # demo site in www/
+```
+
+## License
+
+MIT © [Abdul Rahman M](https://www.abdrahman.in)

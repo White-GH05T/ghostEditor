@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ghostEditor test page</title>
+<link rel="stylesheet" href="/dist/ghost-editor.css">
+</head>
+<body>
+<form id="form"><textarea id="t" name="body"><p>Hello <b>world</b></p></textarea></form>
+<div id="auto" data-ghost-editor data-toolbar="minimal" data-theme="dark"><p>auto</p></div>
+<div id="second"></div>
+<script type="module">
+  import GhostEditor from '/dist/ghost-editor.js';
+  window.GE = GhostEditor;
+  window.ed = new GhostEditor('#t', { placeholder: 'Write here' });
+  GhostEditor.autoInit();
+  window.ready = true;
+</script>
+</body>
+</html>

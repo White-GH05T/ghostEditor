@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ghostEditor</title>
+<meta name="description" content="A customizable rich text editor with no dependencies: control every element, clean pasting, image upload hooks, tables, 8 themes, Markdown and JSON output, English and Arabic.">
+<meta property="og:title" content="ghostEditor: a rich text editor you can shape to any app">
+<meta property="og:description" content="Control every element, clean pasting, image uploads, tables, themes, Markdown and JSON output. No dependencies.">
+<meta name="theme-color" content="#15171C">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2315171C'/><path d='M9 25V13a7 7 0 0 1 14 0v12l-3.5-2.5L16 25l-3.5-2.5z' fill='%23C9F5E4'/><circle cx='13.5' cy='14' r='1.6' fill='%2315171C'/><circle cx='18.5' cy='14' r='1.6' fill='%2315171C'/></svg>">
+<link rel="stylesheet" href="/dist/ghost-editor.css">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/"><span class="ghost" aria-hidden="true"></span>ghostEditor</a>
+    <nav aria-label="Main">
+      <a href="#install">Install</a>
+      <a href="#options">Options</a>
+      <a href="https://github.com/White-GH05T/ghostEditor">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>A rich text editor you can shape to any app.</h1>
+      <p class="lede">Every tag, attribute and paste is decided by rules you set. Add your own buttons, upload images your way, switch themes, and get the content back as HTML, Markdown or JSON. 23 KB, no dependencies.</p>
+    </section>
+
+    <section class="play" aria-label="Playground">
+      <div class="play-editor">
+        <div id="editor"></div>
+      </div>
+
+      <form class="controls" id="controls" aria-label="Editor options">
+        <fieldset>
+          <legend>Theme</legend>
+          <div class="chips" id="themes"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Toolbar</legend>
+          <div class="seg">
+            <label><input type="radio" name="toolbar" value="full" checked><span>Full</span></label>
+            <label><input type="radio" name="toolbar" value="basic"><span>Basic</span></label>
+            <label><input type="radio" name="toolbar" value="minimal"><span>Minimal</span></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>When someone pastes</legend>
+          <div class="seg">
+            <label><input type="radio" name="paste" value="clean" checked><span>Clean up</span></label>
+            <label><input type="radio" name="paste" value="plain"><span>Text only</span></label>
+            <label><input type="radio" name="paste" value="keep"><span>Keep</span></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Images</legend>
+          <div class="seg">
+            <label><input type="radio" name="images" value="on" checked><span>Allowed</span></label>
+            <label><input type="radio" name="images" value="off"><span>Blocked</span></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Language</legend>
+          <div class="seg">
+            <label><input type="radio" name="lang" value="en" checked><span>English</span></label>
+            <label><input type="radio" name="lang" value="ar"><span lang="ar">العربية</span></label>
+          </div>
+        </fieldset>
+        <label class="switch"><input type="checkbox" name="readOnly"><span>Read only</span></label>
+        <p class="note" id="note" aria-live="polite"></p>
+      </form>
+
+      <div class="output">
+        <div class="tabs" role="tablist" aria-label="Output format">
+          <button role="tab" aria-selected="true" data-format="html">HTML</button>
+          <button role="tab" aria-selected="false" data-format="markdown">Markdown</button>
+          <button role="tab" aria-selected="false" data-format="json">JSON</button>
+          <button role="tab" aria-selected="false" data-format="text">Text</button>
+          <button type="button" class="copy" id="copy">Copy</button>
+        </div>
+        <pre class="out" id="out" role="tabpanel" tabindex="0"></pre>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2>Install</h2>
+      <div class="ways">
+        <div>
+          <h3>With npm</h3>
+<pre class="code"><span class="c">npm install @white_ghost/ghost-editor</span>
+
+import GhostEditor from '@white_ghost/ghost-editor';
+import '@white_ghost/ghost-editor/css';
+
+const editor = new GhostEditor('#editor', {
+  theme: 'light',
+  paste: { mode: 'clean', images: 'remove' },
+});
+editor.on('change', () => save(editor.getHTML()));</pre>
+        </div>
+        <div>
+          <h3>With a script tag</h3>
+<pre class="code">&lt;link rel="stylesheet"
+  href="https://cdn.jsdelivr.net/npm/@white_ghost/ghost-editor@1/dist/ghost-editor.min.css"&gt;
+&lt;script
+  src="https://cdn.jsdelivr.net/npm/@white_ghost/ghost-editor@1/dist/ghost-editor.min.js"&gt;&lt;/script&gt;
+
+&lt;div data-ghost-editor data-theme="dark"&gt;&lt;/div&gt;</pre>
+          <p>Any element with <code>data-ghost-editor</code> becomes an editor when the page loads.</p>
+        </div>
+        <div>
+          <h3>In a Laravel form</h3>
+<pre class="code">&lt;form method="POST" action="/posts"&gt;
+  @csrf
+  &lt;textarea name="body" data-ghost-editor
+    data-toolbar="basic"&gt;{{ old('body', $post-&gt;body) }}&lt;/textarea&gt;
+  &lt;button&gt;Save&lt;/button&gt;
+&lt;/form&gt;</pre>
+          <p>The textarea stays in sync, so the form posts clean HTML. It fires <code>input</code> events, so <code>wire:model</code> works with Livewire.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="options">
+      <h2>Control every part</h2>
+      <p class="intro">A few of the options. The README lists all of them.</p>
+      <div class="table-wrap">
+      <table class="opts">
+        <thead><tr><th>Option</th><th>What it does</th><th>Example</th></tr></thead>
+        <tbody>
+          <tr><td><code>toolbar</code></td><td>Choose a preset or list your own buttons in any order, including custom ones.</td><td><code>['bold', 'link', '|', myButton]</code></td></tr>
+          <tr><td><code>sanitize</code></td><td>Allowed tags, attributes, styles, classes and link protocols, plus a hook for any element.</td><td><code>{ transform: { a: el =&gt; … } }</code></td></tr>
+          <tr><td><code>paste</code></td><td>Clean up, text only or keep; remove, keep or upload pasted images; keep or drop links, headings, tables and lists.</td><td><code>{ mode: 'clean', images: 'remove' }</code></td></tr>
+          <tr><td><code>images</code></td><td>Your upload function, size limit, URL inserts, or turn images off everywhere.</td><td><code>{ upload: file =&gt; api.upload(file) }</code></td></tr>
+          <tr><td><code>blocks</code></td><td>Which headings and blocks exist. Removed ones are also removed from pasted content.</td><td><code>['p', 'h2', 'h3']</code></td></tr>
+          <tr><td><code>theme</code></td><td>light, dark, auto, paper, ocean, contrast, minimal, midnight, or your own CSS variables.</td><td><code>'auto'</code></td></tr>
+          <tr><td><code>lang</code>, <code>labels</code>, <code>dir</code></td><td>English or Arabic out of the box, right-to-left support, and every label can be replaced.</td><td><code>{ lang: 'ar' }</code></td></tr>
+          <tr><td><code>maxLength</code>, <code>counter</code></td><td>Character limit and a word and character count.</td><td><code>{ maxLength: 2000 }</code></td></tr>
+          <tr><td><code>textareaFormat</code></td><td>What a textarea receives for your form: HTML, Markdown, JSON or text.</td><td><code>'markdown'</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>Built by <a href="https://www.abdrahman.in">Abdul Rahman M</a>. MIT licensed.</span>
+    <span><a href="https://github.com/White-GH05T/ghostEditor">Source on GitHub</a> · <a href="https://www.npmjs.com/package/@white_ghost/ghost-editor">npm</a></span>
+  </footer>
+</div>
+<script type="module" src="/site.js"></script>
+</body>
+</html>

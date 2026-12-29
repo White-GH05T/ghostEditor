@@ -1,0 +1,71 @@
+{
+  "name": "@white_ghost/ghost-editor",
+  "version": "1.0.0",
+  "description": "A customizable rich text editor with no dependencies: control every element, paste cleaning, image upload hooks, tables, 8 themes, Markdown/JSON/HTML output, English and Arabic.",
+  "type": "module",
+  "main": "./dist/ghost-editor.js",
+  "module": "./dist/ghost-editor.js",
+  "types": "./types/index.d.ts",
+  "style": "./dist/ghost-editor.css",
+  "unpkg": "./dist/ghost-editor.min.js",
+  "jsdelivr": "./dist/ghost-editor.min.js",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/ghost-editor.js",
+      "default": "./dist/ghost-editor.js"
+    },
+    "./css": "./dist/ghost-editor.css",
+    "./style.css": "./dist/ghost-editor.css",
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "types"
+  ],
+  "sideEffects": [
+    "*.css",
+    "./dist/ghost-editor.min.js"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "site": "node build.mjs && node site/build-site.mjs",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "editor",
+    "wysiwyg",
+    "rich-text",
+    "rich-text-editor",
+    "contenteditable",
+    "html-editor",
+    "markdown",
+    "paste",
+    "sanitize",
+    "summernote",
+    "quill",
+    "laravel",
+    "livewire",
+    "rtl",
+    "arabic"
+  ],
+  "homepage": "https://ghosteditor.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/White-GH05T/ghostEditor.git"
+  },
+  "bugs": {
+    "url": "https://github.com/White-GH05T/ghostEditor/issues"
+  },
+  "author": "Abdul Rahman M (https://www.abdrahman.in)",
+  "license": "MIT"
+}
