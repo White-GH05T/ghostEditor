@@ -40,11 +40,13 @@ export const DEFAULT_RULES = {
   allowDataImages: true,
   /** Per-tag hooks: (element) => element | false. Return false to remove it. '*' runs for every element. */
   transform: {},
+  /** Fixed styles per tag, from the editor's `elements` option: { tag: { style, classes, attrs } }. */
+  presets: {},
 };
 
 export function mergeRules(base, extra = {}) {
   const out = { ...base, ...extra };
-  for (const key of ['attributes', 'styles', 'transform']) out[key] = { ...base[key], ...(extra[key] || {}) };
+  for (const key of ['attributes', 'styles', 'transform', 'presets']) out[key] = { ...base[key], ...(extra[key] || {}) };
   return out;
 }
 
@@ -69,6 +71,37 @@ export function isSafeUrl(url, rules, { image = false } = {}) {
   const m = value.match(/^([a-z][a-z0-9+.-]*):/i);
   if (!m) return true;   // relative URLs, anchors and protocol-relative links
   return rules.protocols.includes(m[1].toLowerCase());
+}
+
+/** Turns the editor's `elements` option into presets: { h2: { style: 'font-size:24px', class: 'title', attrs: {} } }. */
+export function normalizePresets(elements = {}) {
+  const out = {};
+  const kebab = k => k.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`);
+  for (const [keys, value] of Object.entries(elements || {})) {
+    if (value === false || value == null) continue;
+    const v = typeof value === 'string' ? { style: value } : value;
+    const style = typeof v.style === 'object' && v.style ? Object.entries(v.style).map(([k, x]) => `${kebab(k)}: ${x}`).join('; ') : (v.style || '');
+    const classes = (Array.isArray(v.class) ? v.class : String(v.class || v.className || '').split(/\s+/)).filter(Boolean);
+    const attrs = {};
+    for (const [k, x] of Object.entries(v.attrs || {})) if (!/^on/i.test(k) && k !== 'style' && k !== 'class') attrs[k] = String(x);
+    for (const tag of keys.split(',').map(t => t.trim().toLowerCase()).filter(Boolean)) out[tag] = { style, classes, attrs };
+  }
+  return out;
+}
+
+/** Applies a preset: its style properties win over the element's own, its classes and attributes are added. */
+export function applyPreset(el, preset) {
+  if (!preset) return;
+  if (preset.style) {
+    const tmp = el.ownerDocument.createElement('span');
+    tmp.setAttribute('style', preset.style);
+    for (const prop of [...tmp.style]) {
+      const value = tmp.style.getPropertyValue(prop), prio = tmp.style.getPropertyPriority(prop);
+      if (el.style.getPropertyValue(prop) !== value || el.style.getPropertyPriority(prop) !== prio) el.style.setProperty(prop, value, prio);
+    }
+  }
+  for (const c of preset.classes || []) if (!el.classList.contains(c)) el.classList.add(c);
+  for (const [k, v] of Object.entries(preset.attrs || {})) if (el.getAttribute(k) !== v) el.setAttribute(k, v);
 }
 
 function hasBlockChild(el) {
@@ -128,6 +161,8 @@ function cleanElement(el, rules, allowedTags) {
   if (tag === 'img') {
     if (!isSafeUrl(el.getAttribute('src'), rules, { image: true })) { el.remove(); return; }
   }
+  const preset = rules.presets && rules.presets[tag];
+  if (preset) applyPreset(el, preset);   // your fixed format replaces whatever the source had
   if (tag === 'span' && !el.attributes.length) { unwrap(el); return; }
 
   for (const hook of [rules.transform[tag], rules.transform['*']]) {

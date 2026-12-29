@@ -12,10 +12,14 @@ const banner = { js: `/*! ghostEditor v${pkg.version} | MIT | https://github.com
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist', { recursive: true });
 
+// the minified CSS is also bundled into the JS, so it can add its own styles when no stylesheet is loaded
+const cssBuild = await build({ entryPoints: ['src/ghost-editor.css'], bundle: true, minify: true, write: false, legalComments: 'none' });
+const define = { __GE_CSS__: JSON.stringify(cssBuild.outputFiles[0].text.trim()) };
+
 await Promise.all([
-  build({ entryPoints: ['src/index.js'], bundle: true, format: 'esm', target: 'es2020', outfile: 'dist/ghost-editor.js', banner, legalComments: 'none' }),
-  build({ entryPoints: ['src/index.js'], bundle: true, format: 'esm', target: 'es2020', minify: true, outfile: 'dist/ghost-editor.esm.min.js', banner, legalComments: 'none' }),
-  build({ entryPoints: ['src/browser.js'], bundle: true, format: 'iife', target: 'es2020', minify: true, outfile: 'dist/ghost-editor.min.js', banner, legalComments: 'none' }),
+  build({ define, entryPoints: ['src/index.js'], bundle: true, format: 'esm', target: 'es2020', outfile: 'dist/ghost-editor.js', banner, legalComments: 'none' }),
+  build({ define, entryPoints: ['src/index.js'], bundle: true, format: 'esm', target: 'es2020', minify: true, outfile: 'dist/ghost-editor.esm.min.js', banner, legalComments: 'none' }),
+  build({ define, entryPoints: ['src/browser.js'], bundle: true, format: 'iife', target: 'es2020', minify: true, outfile: 'dist/ghost-editor.min.js', banner, legalComments: 'none' }),
   build({ entryPoints: ['src/ghost-editor.css'], bundle: true, minify: true, outfile: 'dist/ghost-editor.min.css', banner, legalComments: 'none' }),
 ]);
 await copyFile('src/ghost-editor.css', 'dist/ghost-editor.css');

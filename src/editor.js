@@ -1,5 +1,5 @@
 // GhostEditor: a customizable rich text editor with no dependencies.
-import { sanitize, sanitizeNode, DEFAULT_RULES, mergeRules, isSafeUrl } from './sanitize.js';
+import { sanitize, sanitizeNode, DEFAULT_RULES, mergeRules, isSafeUrl, normalizePresets, applyPreset } from './sanitize.js';
 import { cleanPastedHtml, textToHtml, dataUrlToFile, DEFAULT_PASTE } from './paste.js';
 import { htmlToMarkdown, markdownToHtml, htmlToJson, jsonToHtml, htmlToText, countWords } from './formats.js';
 import { ICONS } from './icons.js';
@@ -54,10 +54,41 @@ export const DEFAULTS = {
   tables: true,
   paste: DEFAULT_PASTE,
   sanitize: {},
+  /**
+   * Fixed format per element, applied to typed, pasted and loaded content; other styles are removed.
+   * { h2: { style: 'font-size:24px;color:#111', class: 'title', attrs: { } }, 'p,li': 'font-size:16px', h1: false }
+   */
+  elements: {},
+  /** Add the CSS to the page automatically when it isn't loaded. */
+  injectStyles: true,
+  /** Nonce for the injected <style>, for pages with a strict Content-Security-Policy. */
+  nonce: null,
   on: {},
 };
 
 let uid = 0;
+let stylesChecked = false;
+/* global __GE_CSS__ */
+export const CSS = typeof __GE_CSS__ !== 'undefined' ? __GE_CSS__ : '';
+
+/** Adds the editor's CSS to the page once, unless a stylesheet with it is already loaded. */
+function ensureStyles(doc, nonce) {
+  if (stylesChecked || !CSS || !doc.head) return;
+  stylesChecked = true;
+  if (doc.getElementById('ghost-editor-styles')) return;
+  const probe = doc.createElement('div');
+  probe.className = 'ge';
+  probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none';
+  (doc.body || doc.documentElement).appendChild(probe);
+  const loaded = getComputedStyle(probe).getPropertyValue('--ge-radius').trim() !== '';
+  probe.remove();
+  if (loaded) return;
+  const style = doc.createElement('style');
+  style.id = 'ghost-editor-styles';
+  if (nonce) style.nonce = nonce;
+  style.textContent = CSS;
+  doc.head.prepend(style);   // first in <head>, so your own CSS can override it
+}
 const formatBytes = n => (n >= 1048576 ? `${(n / 1048576).toFixed(n % 1048576 ? 1 : 0)} MB` : `${Math.round(n / 1024)} KB`);
 
 export class GhostEditor {
@@ -88,10 +119,14 @@ export class GhostEditor {
     if (!o.images.enabled) without(['img']);
     if (!o.tables) without(['table', 'thead', 'tbody', 'tr', 'th', 'td']);
     without(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'pre'].filter(b => !o.blocks.includes(b)));
-    this.rules = mergeRules(DEFAULT_RULES, { ...o.sanitize, tags, allowDataImages: o.images.allowDataUrl });
+    for (const [keys, v] of Object.entries(o.elements || {})) if (v === false) without(keys.split(',').map(k => k.trim().toLowerCase()));
+    o.blocks = o.blocks.filter(b => b === 'p' || tags.includes(b));
+    this.presets = normalizePresets(o.elements);
+    this.rules = mergeRules(DEFAULT_RULES, { ...o.sanitize, tags, allowDataImages: o.images.allowDataUrl, presets: { ...(o.sanitize.presets || {}), ...this.presets } });
     if (o.paste.images === 'upload' && !o.images.upload && !o.images.allowDataUrl) o.paste.images = 'remove';
     if (!o.images.enabled) o.paste.images = 'remove';
 
+    if (o.injectStyles !== false) ensureStyles(el.ownerDocument || document, o.nonce);
     this.source = el;
     this._booting = true;   // no events until the constructor is done
     this.isTextarea = el.tagName === 'TEXTAREA';
@@ -436,6 +471,18 @@ export class GhostEditor {
     if (this.state.source) return sanitize(this.sourceArea.value, this.rules);
     if (this.isEmpty()) return '';
     const clone = this.content.cloneNode(true);
+    // browsers add <span style> to keep the look when lines are merged; drop properties that change nothing
+    const liveSpans = this.content.querySelectorAll('span[style]');
+    if (liveSpans.length) {
+      const cloneSpans = clone.querySelectorAll('span[style]');
+      liveSpans.forEach((live, i) => {
+        const copy = cloneSpans[i], parent = live.parentElement;
+        if (!copy || !parent) return;
+        const a = getComputedStyle(live), b = getComputedStyle(parent);
+        for (const prop of [...live.style]) if (a.getPropertyValue(prop) === b.getPropertyValue(prop)) copy.style.removeProperty(prop);
+        if (!copy.getAttribute('style')?.trim()) copy.removeAttribute('style');
+      });
+    }
     const blank = el => /^(P|H[1-6]|BLOCKQUOTE)$/.test(el.tagName) && !el.textContent.replace(INVISIBLE, '') && !el.querySelector('img');
     while (clone.firstElementChild && blank(clone.firstElementChild)) clone.firstElementChild.remove();
     while (clone.lastElementChild && blank(clone.lastElementChild)) clone.lastElementChild.remove();
@@ -1143,15 +1190,14 @@ export class GhostEditor {
   selectImage(img) {
     this.deselectImage();
     this.selectedImage = img;
-    img.classList.add('ge-img-selected');
+    img.setAttribute('data-ge-selected', '');
     const r = document.createRange(); r.selectNode(img); this.setRange(r);
     this.items.imageTools?.open(img);
   }
 
   deselectImage() {
     if (!this.selectedImage) return;
-    this.selectedImage.classList.remove('ge-img-selected');
-    if (!this.selectedImage.classList.length) this.selectedImage.removeAttribute('class');
+    this.selectedImage.removeAttribute('data-ge-selected');
     this.selectedImage = null;
     if (this.popover.dataset.kind === 'imageTools') this.closePopover();
   }
@@ -1262,7 +1308,15 @@ export class GhostEditor {
     }
   }
 
+  /** Applies the `elements` format to the live content, so what you see is what is saved. */
+  applyPresets() {
+    for (const [tag, preset] of Object.entries(this.rules.presets || {})) {
+      this.content.querySelectorAll(tag).forEach(el => applyPreset(el, preset));
+    }
+  }
+
   changed({ immediate = false } = {}) {
+    if (Object.keys(this.rules.presets || {}).length) this.applyPresets();
     this.content.classList.toggle('ge-empty', this.isEmpty() && !this.content.querySelector('table,hr') && this.content.querySelectorAll('p,h1,h2,h3,h4,li,pre,blockquote').length <= 1);
     this.updateStatus();
     if (this._booting) { this.syncTextarea(); return; }

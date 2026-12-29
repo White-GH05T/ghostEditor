@@ -315,6 +315,125 @@ test('Arabic validation messages', async () => {
   await p.close();
 });
 
+async function newPage(path) {
+  const p = await browser.newPage();
+  const errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  await p.goto(`${base}${path}`);
+  await p.waitForFunction(() => window.ready);
+  p.errors = errors;
+  return p;
+}
+
+test('holds up against framework resets loaded after its CSS', async () => {
+  const p = await newPage('/test/frameworks.html');
+  const r = await p.evaluate(() => {
+    const c = fw.content, cs = (sel, prop) => getComputedStyle(c.querySelector(sel))[prop];
+    const btn = fw.toolbar.querySelector('.ge-btn'), b = btn.getBoundingClientRect();
+    fw.caretInto(c.querySelector('a'));
+    fw.items.link.run(fw.buttonFor('link'));
+    const input = fw.popover.querySelector('.ge-input');
+    const out = {
+      ulType: cs('ul', 'listStyleType'), nestedType: cs('ul ul', 'listStyleType'), olType: cs('ol', 'listStyleType'), liDisplay: cs('li', 'display'),
+      ulPadding: parseFloat(cs('ul', 'paddingInlineStart')) > 10, markerColor: getComputedStyle(c.querySelector('li'), '::marker').color === cs('li', 'color'),
+      h1Bigger: parseFloat(cs('h1', 'fontSize')) > parseFloat(getComputedStyle(c).fontSize) * 1.5, h1Bold: cs('h1', 'fontWeight'), h1Color: cs('h1', 'color') === getComputedStyle(c).color,
+      strongWeight: cs('strong', 'fontWeight'), strongColor: cs('strong', 'color') === getComputedStyle(c).color,
+      linkUnderline: cs('a', 'textDecorationLine'), codeColor: cs('code', 'color') !== 'rgb(218, 16, 57)',
+      hrHeight: cs('hr', 'height'), hrBorder: cs('hr', 'borderTopWidth'), tdBorder: cs('td', 'borderTopWidth'), tdPadding: cs('td', 'paddingLeft'),
+      quoteBorder: cs('blockquote', 'borderInlineStartWidth'), imgDisplay: cs('img', 'display'),
+      button: [Math.round(b.width), Math.round(b.height)], buttonCase: getComputedStyle(btn).textTransform,
+      inputPadding: getComputedStyle(input).paddingLeft, inputHeight: getComputedStyle(input).height,
+      injected: !!document.getElementById('ghost-editor-styles'),
+      firstMargin: cs('h1', 'marginTop'),
+      outline: (c.focus(), getComputedStyle(c).outlineStyle),
+    };
+    fw.closePopover();
+    return out;
+  });
+  assert.deepEqual(r, {
+    ulType: 'disc', nestedType: 'circle', olType: 'decimal', liDisplay: 'list-item', ulPadding: true, markerColor: true,
+    h1Bigger: true, h1Bold: '700', h1Color: true, strongWeight: '700', strongColor: true, linkUnderline: 'underline', codeColor: true,
+    hrHeight: '1px', hrBorder: '1px', tdBorder: '1px', tdPadding: '10px', quoteBorder: '3px', imgDisplay: 'inline-block',
+    button: [32, 32], buttonCase: 'none', inputPadding: '10px', inputHeight: '34px', injected: false, firstMargin: '0px', outline: 'none',
+  });
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
+test('adds its own styles when no stylesheet is loaded (single script tag)', async () => {
+  const p = await newPage('/test/nocss.html');
+  const r = await p.evaluate(() => ({
+    style: !!document.getElementById('ghost-editor-styles'), first: document.head.firstElementChild.id,
+    radius: getComputedStyle(e.wrap).getPropertyValue('--ge-radius').trim(), css: GhostEditor.css.length > 5000, html: e.getHTML(),
+  }));
+  assert.deepEqual(r, { style: true, first: 'ghost-editor-styles', radius: '10px', css: true, html: '<p>hello</p>' });
+  await p.close();
+});
+
+test('elements option: a fixed format for pasted and typed content', async () => {
+  const p = await newPage('/test/fixture.html');
+  const r = await p.evaluate(() => {
+    const e = new GE('#second', { elements: {
+      h2: { style: 'font-size: 30px; color: rgb(10, 20, 30)', class: 'title' },
+      'p,li': 'font-size: 16px',
+      a: { class: 'link', attrs: { rel: 'nofollow' } },
+      h1: false,
+    } });
+    window.house = e;
+    e.focus();
+    const dt = new DataTransfer();
+    dt.setData('text/html', '<h1 style="color:red">Blog title</h1><h2 style="font-size:12px;color:red;font-family:Comic Sans MS" class="blog-h">Section</h2>'
+      + '<p style="color:blue;font-size:22px" class="lead">Text <a href="https://x.test" style="color:green" class="btn">link</a> and <span style="color:red;font-weight:bold">red</span></p>');
+    e.content.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    const doc = new DOMParser().parseFromString(e.getHTML(), 'text/html');
+    const attrs = el => Object.fromEntries([...el.attributes].map(a => [a.name, a.value]));
+    return { tags: [...doc.body.children].map(x => x.tagName), h2: attrs(doc.querySelector('h2')), p: attrs(doc.querySelector('p')),
+      a: attrs(doc.querySelector('a')), strong: !!doc.querySelector('strong'), span: !!doc.querySelector('span'), firstText: doc.body.firstElementChild.textContent,
+      blocks: [...e.blockSelect.options].map(o => o.value) };
+  });
+  assert.deepEqual(r.tags, ['P', 'H2', 'P'], 'h1 is not allowed, so it becomes a paragraph');
+  assert.equal(r.firstText, 'Blog title');
+  assert.deepEqual(r.h2, { style: 'font-size: 30px; color: rgb(10, 20, 30);', class: 'title' });
+  assert.deepEqual(r.p, { style: 'font-size: 16px;' });
+  assert.deepEqual(r.a, { href: 'https://x.test', class: 'link', rel: 'nofollow' });
+  assert.equal(r.strong, true, 'bold is kept as <strong>');
+  assert.equal(r.span, false, 'pasted colours are removed');
+  assert.equal(r.blocks.includes('h1'), false);
+  // typed content gets the same format, live in the editor
+  await p.evaluate(() => { house.setHTML('<p>x</p>'); house.caretInto(house.content.querySelector('p')); house.exec('block', 'h2'); });
+  const live = await p.evaluate(() => { const h = house.content.querySelector('h2'); return { cls: h.className, size: getComputedStyle(h).fontSize }; });
+  assert.deepEqual(live, { cls: 'title', size: '30px' });
+  await p.close();
+});
+
+async function pasteInto(p, html) {
+  return p.evaluate(h => {
+    const e = window.lists || (window.lists = new GE('#second'));
+    e.setHTML(''); e.focus();
+    const dt = new DataTransfer();
+    dt.setData('text/html', h);
+    e.content.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    return e.getHTML();
+  }, html);
+}
+
+test('pasted lists always use the editor markers', async () => {
+  const p = await newPage('/test/fixture.html');
+  assert.equal(await pasteInto(p, '<ul style="list-style-type:square"><li style="list-style:none">• One</li><li>✓ Two</li><li><img src="https://x.test/bullet.png" width="12"> Three</li><li><i class="fa fa-check"></i> Four</li><li>➤Five</li><li>✅ Six</li><li><span>–</span> Seven</li></ul>'),
+    '<ul><li>One</li><li>Two</li><li>Three</li><li>Four</li><li>Five</li><li>Six</li><li>Seven</li></ul>');
+  assert.equal(await pasteInto(p, '<p>• Alpha</p><p>• Beta</p><p>Normal paragraph</p>'), '<ul><li>Alpha</li><li>Beta</li></ul><p>Normal paragraph</p>');
+  assert.equal(await pasteInto(p, '<p>1. First<br>2. Second</p>'), '<ol><li>First</li><li>Second</li></ol>');
+  assert.equal(await pasteInto(p, '<ul><li>1. a</li><li>2. b</li></ul>'), '<ol><li>a</li><li>b</li></ol>');
+  assert.equal(await pasteInto(p, '<ol type="a" start="1"><li value="3">(a) one</li><li>b) two</li></ol>'), '<ol start="1"><li>one</li><li>two</li></ol>');
+  const word = '<p class=MsoListParagraphCxSpFirst style="text-indent:-.25in;mso-list:l0 level1 lfo1"><![if !supportLists]><span style="font-family:Symbol"><span style="mso-list:Ignore">·<span style="font:7.0pt Times">&nbsp;&nbsp;&nbsp;</span></span></span><![endif]>Apple</p>'
+    + '<p class=MsoListParagraphCxSpMiddle style="mso-list:l0 level2 lfo1"><span style="mso-list:Ignore">o<span>&nbsp;</span></span>Green</p>'
+    + '<p class=MsoListParagraphCxSpLast style="mso-list:l0 level1 lfo1"><span style="mso-list:Ignore">·<span>&nbsp;</span></span>Pear</p><p class=MsoNormal>After</p>';
+  assert.equal(await pasteInto(p, word), '<ul><li>Apple<ul><li>Green</li></ul></li><li>Pear</li></ul><p>After</p>');
+  assert.equal(await pasteInto(p, '<p>-5 degrees outside</p><p>1. Introduction</p>'), '<p>-5 degrees outside</p><p>1. Introduction</p>', 'normal text is left alone');
+  assert.deepEqual(p.errors, []);
+  await p.close();
+});
+
 test('no errors on the page', async () => {
   assert.deepEqual(page.errors, []);
   await page.close();

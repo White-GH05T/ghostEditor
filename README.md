@@ -8,9 +8,11 @@ A rich text editor you can shape to any app. You set the rules for every tag, at
 
 **Live playground:** [my-ghosteditor.vercel.app](https://my-ghosteditor.vercel.app)
 
-- **No dependencies.** 23 KB gzipped, plus 4 KB of CSS.
+- **No dependencies.** About 33 KB gzipped, with the CSS included.
+- **Works with any CSS.** It has its own CSS, so no Bootstrap or Tailwind is needed. It holds up when Tailwind, Bootstrap, Bulma or global resets are on the page, and it never styles anything outside the editor. You can load the CSS as a file, import it, or let the script add it.
 - **Control every element.** Allowed tags, attributes, styles, classes and link protocols, plus a hook to change or remove any element.
-- **Paste control.** Choose to clean up, keep text only, or keep formatting. Pasted images can be removed, kept or uploaded, and links, headings, tables and lists can each be dropped. Word and Google Docs markup is converted to clean tags. You can inspect or cancel every paste.
+- **Your format only.** Give headings, paragraphs, links and other elements a fixed style or class. Pasted and typed content then uses exactly that, and every other style is removed.
+- **Paste control.** Choose to clean up, keep text only, or keep formatting. Pasted images can be removed, kept or uploaded, and links, headings, tables and lists can each be dropped. Word and Google Docs markup is converted to clean tags. Lists always use the editor's markers: bullets like `•`, `✓`, `➤`, emoji and icon images are removed, and Word lists and "• item" lines become real lists. You can inspect or cancel every paste.
 - **Images.** Use your own upload function, set a size limit, insert by URL, resize, align and add alt text, or turn images off entirely.
 - **Tables.** Insert with a grid picker, add or remove rows and columns, toggle the header row, and move between cells with Tab.
 - **Formatting.** Headings, quotes, code blocks, lists, links, colours, highlight, alignment, sub and superscript, an HTML source view and full screen.
@@ -40,6 +42,12 @@ editor.on('change', () => save(editor.getHTML()));
 ```
 
 ### Script tag
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/@white_ghost/ghost-editor@1/dist/ghost-editor.min.js"></script>
+```
+
+That's all you need, because the script adds its CSS when no stylesheet is loaded. To load the CSS yourself (for caching, or a strict Content-Security-Policy), add the stylesheet:
 
 ```html
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@white_ghost/ghost-editor@1/dist/ghost-editor.min.css">
@@ -132,6 +140,8 @@ new GhostEditor('#editor', {
   tables: true,
   paste: { mode: 'clean', images: 'upload', keepLinks: true, keepHeadings: true, keepTables: true, keepLists: true, keepStyles: false, keepClasses: false, autoLink: true, transform: null },
   sanitize: {},                   // see below
+  elements: {},                   // fixed format per element, see below
+  injectStyles: true, nonce: null,   // add the CSS automatically when it isn't loaded
   on: { change: editor => {}, paste: event => {}, error: e => {} },
 });
 ```
@@ -161,6 +171,25 @@ new GhostEditor('#editor', { toolbar: ['bold', 'italic', '|', signature] });
 editor.addButton(signature);
 ```
 
+### Your format for every element
+
+Give elements a fixed style, classes or attributes. Typed, pasted and loaded content gets exactly this format, and the styles and classes it came with are removed. You see it while editing, and it's in the saved HTML.
+
+```js
+new GhostEditor('#editor', {
+  elements: {
+    h2: { style: 'font-size: 26px; color: #1a1a2e; font-weight: 800' },
+    h3: { style: { fontSize: '20px', color: '#1a1a2e' } },        // an object works too
+    'p, li': 'font-size: 16px; line-height: 1.7',                 // a string is a style
+    a: { class: 'text-blue-700 underline', attrs: { rel: 'nofollow noopener' } },
+    blockquote: { class: 'border-l-4 pl-4 italic' },             // Tailwind or Bootstrap classes
+    h1: false,                                                   // not allowed: becomes a paragraph
+  },
+});
+```
+
+When an element has a class, the editor's own look for it steps aside, so your framework classes show as they will on your site. `paste: { mode: 'clean' }` (the default) also removes pasted colours and fonts.
+
 ### Controlling elements (sanitize)
 
 Everything that enters the editor (typed, pasted, set by code) and everything you read out goes through the same rules. Disallowed tags are unwrapped, so their text is kept. Scripts, styles, frames, forms and event handlers are always removed, as are `javascript:` links.
@@ -189,6 +218,7 @@ paste: {
   mode: 'clean',        // 'clean' keeps structure and basic formatting, 'plain' keeps text only, 'keep' keeps everything allowed
   images: 'remove',     // 'keep', 'remove' or 'upload' (through images.upload)
   keepLinks: false,     // also keepHeadings, keepTables, keepLists, keepStyles, keepClasses
+  normalizeLists: true, // remove pasted bullet characters, emoji and icons; turn Word lists and "• item" lines into lists
   transform: (html, { text }) => html.replace(/Confidential/g, ''),
 }
 
@@ -243,6 +273,15 @@ new GhostEditor('#body', {
 | `on(event, fn)`, `off(event, fn)` | Events: `ready`, `input`, `change`, `focus`, `blur`, `selectionchange`, `paste`, `imageUpload`, `error`, `validate`, `valid`, `invalid`, `source`, `fullscreen`, `destroy` |
 
 Static helpers: `GhostEditor.autoInit()`, `GhostEditor.get(el)`, `GhostEditor.sanitize()`, `htmlToMarkdown()`, `markdownToHtml()`, `htmlToJson()`, `jsonToHtml()`, `htmlToText()`.
+
+## CSS frameworks
+
+The editor has its own CSS: every class starts with `ge-`, and it never styles anything outside the editor. Framework resets do reach inside, though. Tailwind's preflight removes list bullets and heading sizes, Bootstrap's reboot changes margins, and Bulma recolours `<strong>`. So the editor sets everything it relies on itself. It's tested with resets of that kind loaded after its CSS, and its buttons and inputs keep their look under forms plugins too.
+
+- **External:** `<link rel="stylesheet" href=".../ghost-editor.min.css">`, or `import '@white_ghost/ghost-editor/css'`.
+- **Internal:** nothing to add. If the stylesheet isn't on the page, the editor adds a `<style id="ghost-editor-styles">` at the top of `<head>`, so your CSS can still override it. Pass `nonce` for a strict Content-Security-Policy, or `injectStyles: false` to turn this off.
+- **As a string:** `GhostEditor.css` (or `import { CSS }`) holds the same CSS, for shadow DOM, server rendering or your own `<style>`.
+- **Your classes win:** content elements with a class (from `elements` or your HTML) skip the editor's default look, so Tailwind utilities or Bootstrap classes apply as written.
 
 ## Themes
 

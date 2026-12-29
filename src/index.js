@@ -1,5 +1,5 @@
 // ghostEditor: a customizable rich text editor. https://github.com/White-GH05T/ghostEditor
-import { GhostEditor, DEFAULTS } from './editor.js';
+import { GhostEditor, DEFAULTS, CSS } from './editor.js';
 import { sanitize, DEFAULT_RULES } from './sanitize.js';
 import { htmlToMarkdown, markdownToHtml, htmlToJson, jsonToHtml, htmlToText } from './formats.js';
 import { PRESETS } from './toolbar.js';
@@ -47,11 +47,11 @@ export function autoInit(selector = '[data-ghost-editor]', base = {}) {
 }
 
 Object.assign(GhostEditor, {
-  VERSION, DEFAULTS, PRESETS, ICONS, LANGS, RULES: DEFAULT_RULES,
+  VERSION, DEFAULTS, PRESETS, ICONS, LANGS, RULES: DEFAULT_RULES, css: CSS,
   create: createEditor, autoInit, sanitize,
   get: el => (typeof el === 'string' ? document.querySelector(el) : el)?.ghostEditor || null,
   htmlToMarkdown, markdownToHtml, htmlToJson, jsonToHtml, htmlToText,
 });
 
-export { GhostEditor, DEFAULTS, PRESETS, ICONS, LANGS, DEFAULT_RULES, sanitize, htmlToMarkdown, markdownToHtml, htmlToJson, jsonToHtml, htmlToText };
+export { CSS, GhostEditor, DEFAULTS, PRESETS, ICONS, LANGS, DEFAULT_RULES, sanitize, htmlToMarkdown, markdownToHtml, htmlToJson, jsonToHtml, htmlToText };
 export default GhostEditor;

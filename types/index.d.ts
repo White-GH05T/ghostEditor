@@ -63,6 +63,15 @@ export interface PasteOptions {
   autoLink?: boolean;
   /** Change the cleaned HTML before it is inserted. */
   transform?: (html: string, context: { text: string; editor: GhostEditor }) => string;
+  /** Remove pasted bullet characters, emoji and icon images from lists; turn Word lists and "• item" lines into lists. Default true. */
+  normalizeLists?: boolean;
+}
+
+/** A fixed format for an element: a style string or object, classes and attributes. */
+export interface ElementFormat {
+  style?: string | Record<string, string | number>;
+  class?: string | string[];
+  attrs?: Record<string, string>;
 }
 
 export interface UploadResult { src: string; alt?: string; width?: number | string }
@@ -169,6 +178,15 @@ export interface GhostEditorOptions {
   paste?: PasteOptions | 'clean' | 'plain' | 'keep';
   /** Change the sanitizer rules (merged with the defaults). */
   sanitize?: SanitizeRules;
+  /**
+   * Fixed format per element (keys can list several tags: 'p, li'). Typed, pasted and loaded content gets exactly this;
+   * other styles and classes are removed. A string is a style. false removes the element (its text is kept).
+   */
+  elements?: Record<string, ElementFormat | string | false>;
+  /** Add the CSS to the page when no stylesheet is loaded. Default true. */
+  injectStyles?: boolean;
+  /** Nonce for the injected <style>, for a strict Content-Security-Policy. */
+  nonce?: string | null;
   /** Event handlers, same as editor.on(). */
   on?: { [K in keyof EditorEvents]?: (payload: EditorEvents[K], editor: GhostEditor) => void };
 }
@@ -241,6 +259,8 @@ export declare class GhostEditor {
   static ICONS: Record<string, string>;
   static LANGS: Record<string, Labels>;
   static RULES: SanitizeRules;
+  /** The editor's CSS as a string. */
+  static css: string;
   static create(target: string | HTMLElement, options?: GhostEditorOptions): GhostEditor;
   static autoInit(selector?: string, options?: GhostEditorOptions): GhostEditor[];
   static get(element: string | HTMLElement): GhostEditor | null;
@@ -253,6 +273,8 @@ export declare class GhostEditor {
 }
 
 export declare const VERSION: string;
+/** The editor's CSS as a string. */
+export declare const CSS: string;
 export declare const DEFAULTS: GhostEditorOptions;
 export declare const PRESETS: Record<string, ToolbarItem[]>;
 export declare const ICONS: Record<string, string>;

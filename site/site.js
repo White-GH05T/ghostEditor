@@ -48,6 +48,12 @@ function create() {
     images: value('images') === 'on' ? { maxSize: 2 * 1024 * 1024 } : false,
     lang,
     readOnly: form.elements.readOnly.checked,
+    elements: form.elements.house.checked ? {
+      h2: { style: 'font-size: 28px; color: #4B3FE4; font-weight: 800; letter-spacing: -0.02em' },
+      h3: { style: 'font-size: 19px; color: #4B3FE4; font-weight: 700' },
+      'p, li': { style: 'font-size: 16px; line-height: 1.75' },
+      a: { style: 'color: #0a7d55; text-decoration-thickness: 2px', attrs: { rel: 'nofollow noopener' } },
+    } : {},
     required: form.elements.required.checked,
     minLength: form.elements.limit.checked ? 20 : null,
     maxLength: form.elements.limit.checked ? 300 : null,
@@ -88,6 +94,7 @@ form.addEventListener('change', e => {
   else if (n === 'toolbar') editor.setOptions({ toolbar: value('toolbar') });
   else if (n === 'paste') { editor.setOptions({ paste: value('paste') }); note.textContent = { clean: 'Pasted content keeps headings, lists, links and basic formatting.', plain: 'Pasted content becomes plain paragraphs.', keep: 'Pasted content keeps everything the rules allow, including colours.' }[value('paste')]; }
   else if (n === 'readOnly') editor.setReadOnly(form.elements.readOnly.checked);
+  else if (n === 'house') { rebuild(); note.textContent = form.elements.house.checked ? 'Headings, paragraphs and links now use a fixed style. Paste something from a blog: it takes this style, not the blog\'s.' : ''; }
   else if (n === 'required' || n === 'limit') { rebuild(); const r = editor.validate(); note.textContent = r.valid ? 'Valid. Clear the text or type past the limit to see the errors.' : r.message; }
   else if (n === 'lang') { content = SAMPLE[value('lang')]; rebuild(false); }
   else if (n === 'images') { rebuild(); note.textContent = value('images') === 'on' ? 'Images can be inserted, pasted or dropped (up to 2 MB here).' : 'Images are removed from typing, pasting and dropping.'; }

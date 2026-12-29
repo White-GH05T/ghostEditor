@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>frameworks</title>
+<link rel="stylesheet" href="/dist/ghost-editor.css">
+<link rel="stylesheet" href="/test/framework-resets.css">
+</head><body>
+<div id="fw"><h1>Title</h1><p>Some <strong>bold</strong> and <a href="https://x.test">a link</a> and <code>code</code>.</p>
+<ul><li>one<ul><li>nested</li></ul></li></ul><ol><li>first</li></ol><blockquote><p>quote</p></blockquote><hr>
+<table><thead><tr><th>h</th></tr></thead><tbody><tr><td>c</td></tr></tbody></table><p><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" alt=""> inline</p></div>
+<script type="module">
+  import GhostEditor from '/dist/ghost-editor.js';
+  window.GE = GhostEditor;
+  window.fw = new GhostEditor('#fw');
+  window.ready = true;
+</script></body></html>
