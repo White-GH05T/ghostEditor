@@ -1,6 +1,6 @@
 {
   "name": "@white_ghost/ghost-editor",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A customizable rich text editor with no dependencies: control every element, paste cleaning, image upload hooks, tables, 8 themes, Markdown/JSON/HTML output, English and Arabic.",
   "type": "module",
   "main": "./dist/ghost-editor.js",
@@ -22,7 +22,8 @@
   },
   "files": [
     "dist",
-    "types"
+    "types",
+    "AGENTS.md"
   ],
   "sideEffects": [
     "*.css",

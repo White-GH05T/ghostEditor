@@ -1,0 +1,45 @@
+# ghostEditor
+
+> A rich text editor with no dependencies. You set the rules for every tag, attribute, style and paste; images upload through your own function; content comes out as clean HTML, Markdown or JSON. Validation, character and HTML-size counter, 8 themes, English and Arabic (right to left). On a textarea, the form posts clean HTML, so Laravel, Livewire, Alpine and Vue work as they are.
+
+- npm: `@white_ghost/ghost-editor`
+- Script tag: `https://cdn.jsdelivr.net/npm/@white_ghost/ghost-editor@1/dist/ghost-editor.min.js`
+- Types: `https://cdn.jsdelivr.net/npm/@white_ghost/ghost-editor@1/types/index.d.ts`
+
+## Docs
+
+- [README](https://github.com/White-GH05T/ghostEditor/blob/main/README.md): every option and method
+- [Playground](https://my-ghosteditor.vercel.app)
+- [Skill for AI agents](https://github.com/White-GH05T/ghostEditor/blob/main/skills/ghost-editor/SKILL.md): install with `npx skills add White-GH05T/ghostEditor`
+
+## Quick start
+
+```html
+<script src="https://cdn.jsdelivr.net/npm/@white_ghost/ghost-editor@1/dist/ghost-editor.min.js"></script>
+<form method="POST">
+  <textarea name="body" data-ghost-editor data-toolbar="basic" data-required data-max-html-length="65535"></textarea>
+</form>
+```
+
+```js
+import GhostEditor from '@white_ghost/ghost-editor';
+const editor = new GhostEditor('#editor', {
+  toolbar: 'full',
+  images: { upload: async file => (await uploadToServer(file)).url },
+});
+editor.on('change', ed => console.log(ed.getHTML()));
+```
+
+## Options
+
+value, placeholder, theme (light, dark, auto, paper, ocean, contrast, minimal, midnight), toolbar ('full', 'basic', 'minimal', 'none' or a list), blocks, minHeight, maxHeight, height, stickyToolbar, stickyOffset, lang (en, ar), labels, icons, dir, readOnly, spellcheck, autofocus, required, minLength, maxLength, maxHtmlLength, minWords, maxWords, validate, validateOn, counter, markdownShortcuts, changeDelay, textareaFormat (html, markdown, json, text), colors, highlights, images { enabled, upload, allowDataUrl, allowUrl, maxSize, accept }, links { newTab, autoLink }, tables, paste { mode ('clean', 'text', 'keep'), images ('remove', 'keep', 'upload'), keepLinks, keepHeadings, keepTables, keepLists, keepStyles, keepClasses, autoLink, transform }, sanitize, elements, injectStyles, nonce, on.
+
+Data attributes: data-toolbar, data-theme, data-placeholder, data-lang, data-dir, data-paste, data-images="false", data-min-height, data-format, data-counter, data-required, data-min-length, data-max-html-length, data-min-words, data-max-words, data-validate-on, data-error, or JSON in data-ghost-editor.
+
+## Methods
+
+getHTML, setHTML, getMarkdown, setMarkdown, getJSON, setJSON, getText, count, isEmpty, validate, isValid, setError, clearError, insertHTML, insertText, insertImageFile, exec(command, value), isActive, setTheme, setReadOnly, setOptions, addButton, focus, blur, clear, destroy, on, off. Statics: GhostEditor.autoInit, GhostEditor.get, GhostEditor.sanitize, htmlToMarkdown, markdownToHtml, htmlToJson, jsonToHtml, htmlToText.
+
+## Events
+
+ready, input, change, focus, blur, selectionchange, paste, imageUpload, error, validate, valid, invalid, source, fullscreen, destroy.

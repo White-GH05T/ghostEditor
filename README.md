@@ -316,6 +316,12 @@ You can find every variable at the top of `dist/ghost-editor.css`.
 
 Current Chrome, Edge, Firefox and Safari, on desktop and mobile.
 
+## Use with AI assistants
+
+- **Skill:** `npx skills add White-GH05T/ghostEditor` installs a skill that tells Claude Code, Cursor and other coding agents when and how to use ghostEditor.
+- **In your project:** the package ships an `AGENTS.md`, so agents read the real API from `node_modules/@white_ghost/ghost-editor/AGENTS.md` instead of guessing.
+- **Docs for AI tools:** [my-ghosteditor.vercel.app/llms.txt](https://my-ghosteditor.vercel.app/llms.txt).
+
 ## Development
 
 ```bash

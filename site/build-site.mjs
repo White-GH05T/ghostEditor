@@ -6,5 +6,6 @@ await mkdir('www', { recursive: true });
 await cp('site/index.html', 'www/index.html');
 await cp('site/site.css', 'www/site.css');
 await cp('site/site.js', 'www/site.js');
+await cp('site/llms.txt', 'www/llms.txt');
 await cp('dist', 'www/dist', { recursive: true });
 console.log('built www/');

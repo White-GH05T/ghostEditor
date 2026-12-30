@@ -6,7 +6,7 @@ import { PRESETS } from './toolbar.js';
 import { ICONS } from './icons.js';
 import { LANGS } from './i18n.js';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.0.1';
 
 /** Creates an editor. Same as new GhostEditor(target, options). */
 export function createEditor(target, options) { return new GhostEditor(target, options); }
